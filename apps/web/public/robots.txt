@@ -1,0 +1,3 @@
+# PeopleCore is a private workspace. Keep crawlers out of application routes.
+User-agent: *
+Disallow: /

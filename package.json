@@ -1,0 +1,47 @@
+{
+  "name": "peoplecore",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PeopleCore - a multi-tenant HRMS platform. Phase 1 foundation.",
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0",
+    "npm": ">=10.9.0"
+  },
+  "packageManager": "npm@11.13.0",
+  "scripts": {
+    "postinstall": "npm run build -w @peoplecore/shared && npm run db:generate",
+    "predev": "npm run build -w @peoplecore/shared",
+    "dev": "concurrently --kill-others --names shared,api,web --prefix-colors magenta,cyan,green \"npm run dev -w @peoplecore/shared\" \"npm run dev -w @peoplecore/server\" \"npm run dev -w @peoplecore/web\"",
+    "build": "npm run build -w @peoplecore/shared && npm run build -w @peoplecore/server && npm run build -w @peoplecore/web",
+    "prelint": "npm run build -w @peoplecore/shared",
+    "lint": "eslint . --max-warnings=0",
+    "pretypecheck": "npm run build -w @peoplecore/shared",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "pretest": "npm run build -w @peoplecore/shared",
+    "test": "npm run test --workspaces --if-present",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify": "npm run format:check && npm run lint && npm run typecheck && npm run test && npm run db:validate && npm run build",
+    "db:generate": "npm run db:generate -w @peoplecore/server",
+    "db:validate": "npm run db:validate -w @peoplecore/server",
+    "db:migrate": "npm run db:migrate -w @peoplecore/server",
+    "db:migrate:deploy": "npm run db:migrate:deploy -w @peoplecore/server",
+    "db:studio": "npm run db:studio -w @peoplecore/server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.14.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.72.2"
+  }
+}

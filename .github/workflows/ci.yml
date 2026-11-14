@@ -1,0 +1,63 @@
+name: verify
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://peoplecore:peoplecore@localhost:5432/peoplecore?schema=public
+      CORS_ORIGIN: http://localhost:5173
+      LOG_LEVEL: silent
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: peoplecore
+          POSTGRES_PASSWORD: peoplecore
+          POSTGRES_DB: peoplecore
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U peoplecore -d peoplecore"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply database migrations
+        run: npm run db:migrate:deploy
+
+      - name: Verify formatting, lint, types, tests, schema and builds
+        run: npm run verify
+
+      - name: Smoke test API endpoints
+        run: |
+          node apps/server/dist/index.js &
+          API_PID=$!
+          for attempt in {1..20}; do
+            if curl -fsS http://127.0.0.1:4000/api/health > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4000/api/health
+          curl -fsS http://127.0.0.1:4000/api/ready
+          kill "$API_PID"

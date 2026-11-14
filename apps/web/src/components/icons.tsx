@@ -1,0 +1,129 @@
+import type { ReactNode, SVGProps } from 'react';
+
+export type IconName =
+  | 'overview'
+  | 'people'
+  | 'organization'
+  | 'palette'
+  | 'menu'
+  | 'close'
+  | 'arrow-right'
+  | 'arrow-up-right'
+  | 'refresh'
+  | 'check'
+  | 'server'
+  | 'database'
+  | 'spark';
+
+const iconPaths: Record<IconName, ReactNode> = {
+  overview: (
+    <>
+      <rect x="3.5" y="3.5" width="7" height="7" rx="0.8" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="0.8" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="0.8" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="0.8" />
+    </>
+  ),
+  people: (
+    <>
+      <circle cx="9" cy="8" r="3" />
+      <path d="M3.5 20a5.5 5.5 0 0 1 11 0" />
+      <path d="M16 5.5a3 3 0 0 1 0 5.8" />
+      <path d="M17.5 14.5a5 5 0 0 1 3 4.5" />
+    </>
+  ),
+  organization: (
+    <>
+      <path d="M4 21V6l8-3 8 3v15" />
+      <path d="M9 21v-5h6v5" />
+      <path d="M8 9h.01M12 9h.01M16 9h.01M8 12h.01M12 12h.01M16 12h.01" />
+    </>
+  ),
+  palette: (
+    <>
+      <path d="M12 3a9 9 0 1 0 0 18h1.5a1.5 1.5 0 0 0 0-3H12a2 2 0 0 1 0-4h4.5A4.5 4.5 0 0 0 21 9.5C21 5.91 16.97 3 12 3Z" />
+      <path d="M7.5 10h.01M10.5 6.8h.01M15.5 7.2h.01" />
+    </>
+  ),
+  menu: (
+    <>
+      <path d="M4 7h16M4 12h16M4 17h10" />
+    </>
+  ),
+  close: (
+    <>
+      <path d="m6 6 12 12M18 6 6 18" />
+    </>
+  ),
+  'arrow-right': (
+    <>
+      <path d="M5 12h14M13 6l6 6-6 6" />
+    </>
+  ),
+  'arrow-up-right': (
+    <>
+      <path d="M7 17 17 7M8 7h9v9" />
+    </>
+  ),
+  refresh: (
+    <>
+      <path d="M20 11a8 8 0 0 0-14.9-3M4 5v5h5" />
+      <path d="M4 13a8 8 0 0 0 14.9 3M20 19v-5h-5" />
+    </>
+  ),
+  check: (
+    <>
+      <path d="m5 12 4.5 4.5L19 7" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="3.5" y="4" width="17" height="6" rx="1" />
+      <rect x="3.5" y="14" width="17" height="6" rx="1" />
+      <path d="M7 7h.01M7 17h.01M11 7h5M11 17h5" />
+    </>
+  ),
+  database: (
+    <>
+      <ellipse cx="12" cy="5.5" rx="7.5" ry="3" />
+      <path d="M4.5 5.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6" />
+      <path d="M4.5 11.5v6c0 1.66 3.36 3 7.5 3s7.5-1.34 7.5-3v-6" />
+    </>
+  ),
+  spark: (
+    <>
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+      <path d="m6.3 6.3 2.4 2.4M15.3 15.3l2.4 2.4M17.7 6.3l-2.4 2.4M8.7 15.3l-2.4 2.4" />
+    </>
+  ),
+};
+
+export interface NavigationItem {
+  label: string;
+  to: string;
+  icon: IconName;
+  end?: boolean;
+  phase?: string;
+}
+
+interface IconProps extends SVGProps<SVGSVGElement> {
+  name: IconName;
+}
+
+export function Icon({ name, className, ...props }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.55}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={className}
+      {...props}
+    >
+      {iconPaths[name]}
+    </svg>
+  );
+}

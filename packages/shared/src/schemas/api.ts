@@ -1,0 +1,74 @@
+import { z } from 'zod';
+import { isoDateTimeSchema } from './common.js';
+
+export const responseMetaSchema = z.object({
+  requestId: z.string().min(1).max(128),
+  timestamp: isoDateTimeSchema,
+});
+
+export type ResponseMeta = z.infer<typeof responseMetaSchema>;
+
+export const apiFieldIssueSchema = z.object({
+  path: z.array(z.union([z.string(), z.number()])),
+  message: z.string().min(1),
+  code: z.string().min(1),
+});
+
+export type ApiFieldIssue = z.infer<typeof apiFieldIssueSchema>;
+
+export const apiErrorBodySchema = z.object({
+  code: z.string().min(1),
+  message: z.string().min(1),
+  details: z.unknown().optional(),
+});
+
+export type ApiErrorBody = z.infer<typeof apiErrorBodySchema>;
+
+export const apiSuccessEnvelopeSchema = <T extends z.ZodType>(dataSchema: T) =>
+  z.object({
+    success: z.literal(true),
+    data: dataSchema,
+    meta: responseMetaSchema,
+  });
+
+export const apiFailureEnvelopeSchema = z.object({
+  success: z.literal(false),
+  error: apiErrorBodySchema,
+  meta: responseMetaSchema,
+});
+
+export type ApiSuccessEnvelope<T> = {
+  success: true;
+  data: T;
+  meta: ResponseMeta;
+};
+
+export type ApiFailureEnvelope = z.infer<typeof apiFailureEnvelopeSchema>;
+
+export type ApiResult<T> = ApiSuccessEnvelope<T> | ApiFailureEnvelope;
+
+export const API_ERROR_CODES = {
+  BAD_REQUEST: 'BAD_REQUEST',
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  NOT_FOUND: 'NOT_FOUND',
+  SERVICE_NOT_READY: 'SERVICE_NOT_READY',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+} as const;
+
+export type ApiErrorCode = (typeof API_ERROR_CODES)[keyof typeof API_ERROR_CODES];
+
+export function createSuccessEnvelope<T>(data: T, meta: ResponseMeta): ApiSuccessEnvelope<T> {
+  return {
+    success: true,
+    data,
+    meta,
+  };
+}
+
+export function createFailureEnvelope(error: ApiErrorBody, meta: ResponseMeta): ApiFailureEnvelope {
+  return {
+    success: false,
+    error,
+    meta,
+  };
+}

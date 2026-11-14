@@ -1,0 +1,35 @@
+import { z } from 'zod';
+
+export const uuidSchema = z.uuid();
+
+export const isoDateTimeSchema = z.iso.datetime({ offset: true });
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2)
+  .max(63)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, {
+    error: 'Use lowercase letters, numbers, and single hyphens.',
+  });
+
+export const roleKeySchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(2)
+  .max(64)
+  .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, {
+    error: 'Use lowercase letters, numbers, hyphens, or underscores.',
+  });
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .pipe(z.email({ error: 'Enter a valid email address.' }));
+
+export function boundedStringSchema(maxLength: number, minLength = 1) {
+  return z.string().trim().min(minLength).max(maxLength);
+}
