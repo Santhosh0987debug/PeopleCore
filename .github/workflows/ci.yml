@@ -52,6 +52,12 @@ jobs:
         run: |
           node apps/server/dist/index.js &
           API_PID=$!
+          COOKIE_JAR="$(mktemp)"
+          REGISTER_BODY="$(mktemp)"
+          ME_BODY="$(mktemp)"
+          LOGOUT_BODY="$(mktemp)"
+          STAMP="$(date +%s)"
+          trap 'kill "$API_PID" 2>/dev/null || true' EXIT
           for attempt in {1..20}; do
             if curl -fsS http://127.0.0.1:4000/api/health > /dev/null; then
               break
@@ -60,4 +66,16 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4000/api/health
           curl -fsS http://127.0.0.1:4000/api/ready
+          curl -fsS -c "$COOKIE_JAR" -H 'Content-Type: application/json' \
+            -d "{\"firstName\":\"CI\",\"lastName\":\"Runner\",\"email\":\"ci-$STAMP@example.com\",\"organizationName\":\"CI Workspace $STAMP\",\"organizationSlug\":\"ci-workspace-$STAMP\",\"password\":\"correct horse battery staple\",\"confirmPassword\":\"correct horse battery staple\"}" \
+            -o "$REGISTER_BODY" http://127.0.0.1:4000/api/auth/register
+          grep -q '"success":true' "$REGISTER_BODY"
+          curl -fsS -b "$COOKIE_JAR" -o "$ME_BODY" http://127.0.0.1:4000/api/auth/me
+          grep -q '"success":true' "$ME_BODY"
+          curl -fsS -b "$COOKIE_JAR" -X POST -o "$LOGOUT_BODY" \
+            http://127.0.0.1:4000/api/auth/logout
+          grep -q '"signedOut":true' "$LOGOUT_BODY"
+          STATUS="$(curl -s -o /dev/null -w '%{http_code}' -b "$COOKIE_JAR" \
+            http://127.0.0.1:4000/api/auth/me)"
+          test "$STATUS" = "401"
           kill "$API_PID"

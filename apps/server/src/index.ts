@@ -1,5 +1,6 @@
 import { pino } from 'pino';
 import { createApp } from './app.js';
+import { createAuthModule } from './auth/index.js';
 import { parseEnvironment } from './config/env.js';
 import { loadEnvironment } from './config/load-env.js';
 import { createDatabase } from './db/database.js';
@@ -15,12 +16,28 @@ export function startServer(): void {
     poolMax: config.databasePoolMax,
   });
 
+  const auth = createAuthModule({
+    client: database.client,
+    sessionTtlMs: config.sessionTtlMs,
+    sessionRotationMs: config.sessionRotationMs,
+  });
+
   const app = createApp({
     logger,
     corsOrigins: config.corsOrigins,
     checkDatabase: database.checkHealth,
     readinessTimeoutMs: config.readinessTimeoutMs,
     serviceVersion: config.serviceVersion,
+    trustProxy: config.trustProxy,
+    auth: {
+      authService: auth.authService,
+      sessionService: auth.sessionService,
+      secureCookies: config.nodeEnv === 'production',
+      loginRateLimit: {
+        windowMs: config.loginRateLimitWindowMs,
+        max: config.loginRateLimitMax,
+      },
+    },
   });
 
   const server = app.listen(config.port, config.host, () => {

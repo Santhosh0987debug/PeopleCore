@@ -26,8 +26,8 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, AppErro
               Something interrupted the view.
             </h1>
             <p className="mt-4 text-[12px] leading-6 text-ink-600">
-              The interface could not render this screen. Reload to return to the foundation, or
-              check the browser console for details.
+              The interface could not render this screen. Reload to return to PeopleCore, or check
+              the browser console for details.
             </p>
             <button
               type="button"

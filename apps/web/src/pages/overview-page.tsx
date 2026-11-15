@@ -33,19 +33,27 @@ const foundationAreas: FoundationArea[] = [
   },
   {
     index: '03',
+    title: 'Authentication & sessions',
+    description:
+      'Argon2id credentials, database-backed sessions, token rotation, revocation, and HTTP-only cookies are live.',
+    status: 'Live',
+    tone: 'sage',
+  },
+  {
+    index: '04',
     title: 'Role structure',
     description:
-      'Roles are organization-scoped and ready for keyed definitions. Permission enforcement is deliberately deferred until RBAC.',
+      'Roles are organization-scoped and each workspace begins with an owner membership. Permission enforcement is deliberately deferred until RBAC.',
     status: 'RBAC later',
     tone: 'brass',
   },
 ];
 
 const foundationNotes: Array<[string, string]> = [
-  ['API', 'Express 5 with typed health contracts and centralized errors.'],
-  ['Data', 'PostgreSQL 17, Prisma 7, and four core models.'],
+  ['API', 'Express 5 with typed contracts, centralized errors, and auth middleware.'],
+  ['Data', 'PostgreSQL 17, Prisma 7, and five core models.'],
   ['Interface', 'React 19, Vite 8, and a token-driven Tailwind system.'],
-  ['Boundary', 'Authentication and RBAC are out of scope in Phase 1.'],
+  ['Boundary', 'RBAC, invitations, and HR workflows remain future phases.'],
 ];
 
 function HeroComposition() {
@@ -111,11 +119,11 @@ export function OverviewPage() {
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 1 establishes the architecture, the contracts, and the visual language."
+        description="A considered foundation for the systems that hold an organization together. Phase 2 adds secure accounts, organizations, and server-held sessions."
         actions={
-          <Badge tone="outline">
-            <StatusDot tone="neutral" />
-            Phase 1 · Foundation
+          <Badge tone="sage">
+            <StatusDot tone="up" />
+            Phase 2 · Authentication
           </Badge>
         }
       />
@@ -166,8 +174,8 @@ export function OverviewPage() {
 
             <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2 border-t border-bone-50/15 pt-5 font-mono text-[7px] uppercase tracking-[0.15em] text-bone-400">
               <span>Multi-tenant by design</span>
-              <span>Four core models</span>
-              <span>Strict TypeScript</span>
+              <span>Five core models</span>
+              <span>Server-held sessions</span>
             </div>
           </div>
         </div>
@@ -189,12 +197,12 @@ export function OverviewPage() {
             </h2>
           </div>
           <p className="max-w-sm text-[10px] leading-5 text-ink-500">
-            The first four models establish tenancy, identity, membership, and role structure
-            without committing to authentication semantics yet.
+            Five models establish tenancy, identity, credentials, sessions, membership, and role
+            structure. Permissions remain intentionally unenforced.
           </p>
         </div>
 
-        <div className="grid border-l border-t border-ink-900/15 md:grid-cols-3">
+        <div className="grid border-l border-t border-ink-900/15 sm:grid-cols-2 xl:grid-cols-4">
           {foundationAreas.map((area) => (
             <article
               key={area.index}
@@ -232,8 +240,8 @@ export function OverviewPage() {
               Your directory starts here.
             </h2>
             <p className="mt-4 text-[12px] leading-6 text-ink-600">
-              No people records yet. The User and Membership models are ready; profiles,
-              invitations, and lifecycle workflows arrive in the next phase.
+              No people records yet. Accounts and memberships are live; profiles, invitations, and
+              lifecycle workflows arrive in a later phase.
             </p>
             <Link
               to="/people"

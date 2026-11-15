@@ -1,6 +1,12 @@
-import type { HealthData, ReadinessData, ReadinessUnavailableDetails } from '@peoplecore/shared';
+import type {
+  ApiFieldIssue,
+  HealthData,
+  ReadinessData,
+  ReadinessUnavailableDetails,
+} from '@peoplecore/shared';
 import {
   apiFailureEnvelopeSchema,
+  apiFieldIssueSchema,
   apiSuccessEnvelopeSchema,
   healthDataSchema,
   readinessDataSchema,
@@ -9,14 +15,109 @@ import {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
 
+interface ApiRequestErrorOptions {
+  code?: string;
+  issues?: ApiFieldIssue[];
+}
+
 export class ApiRequestError extends Error {
   readonly status: number | undefined;
+  readonly code: string | undefined;
+  readonly issues: ApiFieldIssue[];
 
-  constructor(message: string, status?: number) {
+  constructor(message: string, status?: number, options: ApiRequestErrorOptions = {}) {
     super(message);
     this.name = 'ApiRequestError';
     this.status = status;
+    this.code = options.code;
+    this.issues = options.issues ?? [];
   }
+}
+
+interface ResponseSchema<T> {
+  safeParse: (input: unknown) => { success: true; data: T } | { success: false };
+}
+
+interface ApiRequestOptions {
+  method?: 'GET' | 'POST';
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+function readFieldIssues(details: unknown): ApiFieldIssue[] {
+  if (typeof details !== 'object' || details === null) {
+    return [];
+  }
+
+  const raw = (details as { issues?: unknown }).issues;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  return raw.flatMap((issue) => {
+    const parsed = apiFieldIssueSchema.safeParse(issue);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+function toApiError(body: unknown, status: number): ApiRequestError {
+  const parsed = apiFailureEnvelopeSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return new ApiRequestError(`The API responded with HTTP ${status}.`, status);
+  }
+
+  return new ApiRequestError(parsed.data.error.message, status, {
+    code: parsed.data.error.code,
+    issues: readFieldIssues(parsed.data.error.details),
+  });
+}
+
+export async function apiRequest<T>(
+  path: string,
+  dataSchema: ResponseSchema<T>,
+  options: ApiRequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const requestInit: RequestInit = {
+    method: options.method ?? 'GET',
+    credentials: 'include',
+    headers,
+  };
+
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    requestInit.body = JSON.stringify(options.body);
+  }
+
+  if (options.signal) {
+    requestInit.signal = options.signal;
+  }
+
+  const response = await fetch(endpoint(path), requestInit);
+  const body = await readJson(response);
+
+  if (!response.ok) {
+    throw toApiError(body, response.status);
+  }
+
+  const envelope = body as { success?: unknown; data?: unknown };
+  if (envelope.success !== true) {
+    throw new ApiRequestError(
+      'The API response did not match the shared success envelope.',
+      response.status,
+    );
+  }
+
+  const parsed = dataSchema.safeParse(envelope.data);
+  if (!parsed.success) {
+    throw new ApiRequestError(
+      'The API response did not match the shared response contract.',
+      response.status,
+    );
+  }
+
+  return parsed.data;
 }
 
 export interface ReadinessResult {

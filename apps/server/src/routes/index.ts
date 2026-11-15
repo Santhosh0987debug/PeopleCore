@@ -1,7 +1,12 @@
 import { Router } from 'express';
+import { createAuthRouter, type AuthRouterOptions } from './auth.js';
 import { createHealthRouter, type HealthRouterOptions } from './health.js';
 
-export function createApiRouter(options: HealthRouterOptions): Router {
+export interface ApiRouterOptions extends HealthRouterOptions {
+  auth: AuthRouterOptions;
+}
+
+export function createApiRouter(options: ApiRouterOptions): Router {
   const router = Router();
 
   router.use((_request, response, next) => {
@@ -10,6 +15,7 @@ export function createApiRouter(options: HealthRouterOptions): Router {
   });
 
   router.use(createHealthRouter(options));
+  router.use('/auth', createAuthRouter(options.auth));
 
   return router;
 }

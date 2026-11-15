@@ -1,4 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
+import { useAuth } from '../../auth/auth-context';
 import { BrandMark } from '../brand-mark';
 import { Icon } from '../icons';
 import { cn } from '../../lib/cn';
@@ -53,6 +54,13 @@ function NavigationLink({
 }
 
 export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
+  const { user, activeMembership } = useAuth();
+  const organization = activeMembership?.organization ?? null;
+  const organizationInitial = organization?.name.charAt(0).toUpperCase() ?? 'P';
+  const userInitials = user
+    ? `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()
+    : 'PC';
+
   return (
     <aside
       id="app-sidebar"
@@ -93,13 +101,15 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
         <div className="mt-3 border border-bone-50/[0.12] bg-bone-50/[0.04] p-3.5">
           <div className="flex items-center gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center border border-brass-400/35 bg-brass-400/10 font-display text-base text-brass-300">
-              F
+              {organizationInitial}
             </span>
             <div className="min-w-0">
               <p className="truncate text-[12px] font-semibold text-bone-50">
-                Foundation workspace
+                {organization?.name ?? 'Workspace'}
               </p>
-              <p className="mt-1 text-[10px] text-bone-400">Phase 1 environment</p>
+              <p className="mt-1 truncate text-[10px] text-bone-400">
+                {organization ? organization.slug : 'No active organization'}
+              </p>
             </div>
             <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-sage-400" />
           </div>
@@ -130,16 +140,30 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
 
       <div className="mt-auto pt-10">
         <div className="border-t border-bone-50/10 pt-5">
+          {user ? (
+            <div className="mb-5 flex items-center gap-3">
+              <span className="grid h-8 w-8 shrink-0 place-items-center border border-bone-50/15 bg-bone-50/[0.05] font-display text-sm text-brass-300">
+                {userInitials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-semibold text-bone-50">
+                  {user.firstName} {user.lastName}
+                </p>
+                <p className="mt-0.5 truncate text-[9px] text-bone-400">{user.email}</p>
+              </div>
+            </div>
+          ) : null}
           <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Foundation</span>
+            <span>Phase 2 · Authentication</span>
             <span>v0.1.0</span>
           </div>
           <p className="mt-3 text-[10px] leading-5 text-bone-400">
-            Authentication, permissions, and employee workflows arrive in later phases.
+            Server-held sessions are live. Permissions, invitations, and employee workflows arrive
+            in later phases.
           </p>
           <div className="mt-4 flex items-center gap-2">
             <span className="h-px flex-1 bg-bone-50/10" />
-            <Icon name="spark" className="h-3 w-3 text-brass-400" />
+            <Icon name="shield" className="h-3 w-3 text-brass-400" />
           </div>
         </div>
       </div>

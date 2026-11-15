@@ -36,3 +36,44 @@ export const membershipCreateInputSchema = z.object({
 });
 
 export type MembershipCreateInput = z.infer<typeof membershipCreateInputSchema>;
+
+/**
+ * Authentication credentials. Passwords are only validated on registration and
+ * login; they are never persisted in plaintext or returned by the API.
+ */
+export const passwordSchema = z
+  .string()
+  .min(12, { error: 'Use at least 12 characters.' })
+  .max(200, { error: 'Use 200 characters or fewer.' });
+
+export const registerInputSchema = z
+  .object({
+    firstName: boundedStringSchema(100),
+    lastName: boundedStringSchema(100),
+    email: emailSchema,
+    organizationName: boundedStringSchema(160, 2),
+    organizationSlug: slugSchema,
+    password: passwordSchema,
+    confirmPassword: z.string().max(200, { error: 'Use 200 characters or fewer.' }),
+  })
+  .superRefine((value, context) => {
+    if (value.password !== value.confirmPassword) {
+      context.addIssue({
+        code: 'custom',
+        path: ['confirmPassword'],
+        message: 'Passwords do not match.',
+      });
+    }
+  });
+
+export type RegisterInput = z.infer<typeof registerInputSchema>;
+
+export const loginInputSchema = z.object({
+  email: emailSchema,
+  password: z
+    .string()
+    .min(1, { error: 'Enter your password.' })
+    .max(200, { error: 'Use 200 characters or fewer.' }),
+});
+
+export type LoginInput = z.infer<typeof loginInputSchema>;

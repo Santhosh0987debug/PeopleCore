@@ -22,7 +22,7 @@ const phaseMeta: Record<
   },
   online: {
     label: 'Operational',
-    summary: 'All foundation checks passed',
+    summary: 'All service checks passed',
     badgeTone: 'sage',
     dotTone: 'up',
   },

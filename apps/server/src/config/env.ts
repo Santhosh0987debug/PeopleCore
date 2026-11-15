@@ -17,6 +17,20 @@ const environmentSchema = z.object({
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(10_000),
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
   SERVICE_VERSION: z.string().trim().min(1).default('0.1.0'),
+  SESSION_TTL_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 90)
+    .default(24 * 7),
+  SESSION_ROTATION_HOURS: z.coerce
+    .number()
+    .min(0)
+    .max(24 * 30)
+    .default(12),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(1000).default(10),
+  LOGIN_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+  TRUST_PROXY: z.enum(['true', 'false']).default('false'),
 });
 
 type ParsedEnvironment = z.infer<typeof environmentSchema>;
@@ -34,6 +48,11 @@ export interface ServerConfig {
   shutdownTimeoutMs: number;
   databasePoolMax: number;
   serviceVersion: string;
+  sessionTtlMs: number;
+  sessionRotationMs: number;
+  loginRateLimitMax: number;
+  loginRateLimitWindowMs: number;
+  trustProxy: boolean;
 }
 
 export class EnvironmentValidationError extends Error {
@@ -76,5 +95,10 @@ export function parseEnvironment(source: NodeJS.ProcessEnv = process.env): Serve
     shutdownTimeoutMs: environment.SHUTDOWN_TIMEOUT_MS,
     databasePoolMax: environment.DATABASE_POOL_MAX,
     serviceVersion: environment.SERVICE_VERSION,
+    sessionTtlMs: environment.SESSION_TTL_HOURS * 60 * 60 * 1000,
+    sessionRotationMs: environment.SESSION_ROTATION_HOURS * 60 * 60 * 1000,
+    loginRateLimitMax: environment.LOGIN_RATE_LIMIT_MAX,
+    loginRateLimitWindowMs: environment.LOGIN_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+    trustProxy: environment.TRUST_PROXY === 'true',
   };
 }

@@ -1,5 +1,6 @@
-// PeopleCore Phase 1 data foundation.
-// Authentication and RBAC are intentionally not implemented in this phase.
+// PeopleCore data foundation.
+// Phase 2 adds password credentials and database-backed sessions. RBAC
+// enforcement, invitations, and HR workflows remain out of scope.
 
 generator client {
   provider            = "prisma-client"
@@ -37,16 +38,41 @@ model Organization {
 
 /// A global identity. Organization access is represented by Membership.
 model User {
-  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  email     String   @unique @db.VarChar(320)
-  firstName String   @db.VarChar(100)
-  lastName  String   @db.VarChar(100)
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String   @unique @db.VarChar(320)
+  firstName    String   @db.VarChar(100)
+  lastName     String   @db.VarChar(100)
+  /// Argon2id hash. Plaintext passwords are never persisted.
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
   memberships Membership[]
+  sessions    Session[]
 
   @@map("users")
+}
+
+/// A server-held authentication session. Only the SHA-256 hash of the opaque
+/// bearer token is stored; the raw token exists solely in the HTTP-only cookie.
+model Session {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique @db.VarChar(64)
+  expiresAt  DateTime  @db.Timestamptz(3)
+  lastUsedAt DateTime  @default(now()) @db.Timestamptz(3)
+  rotatedAt  DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  ipAddress  String?   @db.VarChar(64)
+  userAgent  String?   @db.VarChar(400)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
 }
 
 /// Connects a global User to an Organization and carries tenant-local state.

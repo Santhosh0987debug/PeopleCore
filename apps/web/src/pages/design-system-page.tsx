@@ -212,7 +212,7 @@ export function DesignSystemPage() {
             </h2>
           </div>
           <span className="font-mono text-[8px] uppercase tracking-[0.14em] text-ink-400">
-            Phase 1 primitives
+            Current primitives
           </span>
         </div>
 
@@ -310,8 +310,8 @@ export function DesignSystemPage() {
 
       <div className="flex flex-col gap-4 border-t border-ink-900/15 pt-6 sm:flex-row sm:items-center sm:justify-between">
         <p className="max-w-md text-[10px] leading-5 text-ink-500">
-          The design system is intentionally small in Phase 1. Components are added only when a real
-          workflow needs them.
+          The design system is intentionally small. Components are added only when a real workflow
+          needs them.
         </p>
         <Link
           to="/"

@@ -15,7 +15,7 @@ export const peoplePageContent: PlannedPageContent = {
   eyebrow: 'People directory',
   title: 'People, in full context.',
   description:
-    'The shell for your people directory is ready. Profiles, invitations, and employment workflows are intentionally deferred until the next implementation phase.',
+    'The shell for your people directory is ready. Profiles, invitations, and employment workflows are intentionally deferred until a later implementation phase.',
   schemaNote:
     'Built on User and Membership, with organization-scoped status and optional role assignment.',
   planned: [

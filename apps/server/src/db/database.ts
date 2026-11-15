@@ -7,6 +7,7 @@ export interface DatabaseOptions {
 }
 
 export interface Database {
+  client: PrismaClient;
   checkHealth: () => Promise<void>;
   disconnect: () => Promise<void>;
 }
@@ -20,6 +21,7 @@ export function createDatabase({ connectionString, poolMax }: DatabaseOptions): 
   const client = new PrismaClient({ adapter });
 
   return {
+    client,
     async checkHealth() {
       await client.$queryRaw`SELECT 1`;
     },

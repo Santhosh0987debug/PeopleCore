@@ -10,8 +10,25 @@ import { pino } from 'pino';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp, type CreateAppOptions } from '../src/app.js';
+import type { AuthRouterOptions } from '../src/routes/auth.js';
 
 const logger = pino({ level: 'silent' });
+
+const unusedAuthOptions: AuthRouterOptions = {
+  authService: {
+    register: () => Promise.reject(new Error('Auth is not configured in this test.')),
+    login: () => Promise.reject(new Error('Auth is not configured in this test.')),
+    logout: () => Promise.resolve(),
+  },
+  sessionService: {
+    authenticate: () => Promise.resolve(null),
+  },
+  secureCookies: false,
+  loginRateLimit: {
+    windowMs: 60_000,
+    max: 10,
+  },
+};
 
 function buildApp(
   overrides: {
@@ -25,6 +42,7 @@ function buildApp(
     checkDatabase: async () => {},
     readinessTimeoutMs: 200,
     serviceVersion: '0.1.0-test',
+    auth: unusedAuthOptions,
     ...overrides,
   };
 

@@ -11,7 +11,7 @@ export function PlaceholderPage({ content }: { content: PlannedPageContent }) {
         eyebrow={content.eyebrow}
         title={content.title}
         description={content.description}
-        actions={<Badge tone="brass">Planned · Next phase</Badge>}
+        actions={<Badge tone="brass">Planned · Phase 3</Badge>}
       />
 
       <div className="grid gap-5 lg:grid-cols-[1.05fr_0.95fr]">
@@ -38,7 +38,7 @@ export function PlaceholderPage({ content }: { content: PlannedPageContent }) {
               <p className="font-mono text-[8px] uppercase tracking-[0.14em] text-ink-400">
                 Availability
               </p>
-              <p className="mt-2 text-[11px] font-semibold text-ink-800">Phase 2</p>
+              <p className="mt-2 text-[11px] font-semibold text-ink-800">Phase 3</p>
             </div>
           </div>
 
@@ -80,7 +80,7 @@ export function PlaceholderPage({ content }: { content: PlannedPageContent }) {
 
             <div className="mt-8 flex items-center gap-2 border-t border-bone-50/10 pt-5 font-mono text-[7px] uppercase tracking-[0.16em] text-bone-400">
               <span className="h-1 w-1 rounded-full bg-clay-400" />
-              Not available in Phase 1
+              Not available yet
             </div>
           </div>
         </aside>
