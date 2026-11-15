@@ -6,6 +6,7 @@ import {
   readinessDataSchema,
   readinessUnavailableDetailsSchema,
 } from '@peoplecore/shared';
+import { Router } from 'express';
 import { pino } from 'pino';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,6 +23,7 @@ const unusedAuthOptions: AuthRouterOptions = {
   },
   sessionService: {
     authenticate: () => Promise.resolve(null),
+    setActiveOrganization: () => Promise.resolve(null),
   },
   secureCookies: false,
   loginRateLimit: {
@@ -43,6 +45,7 @@ function buildApp(
     readinessTimeoutMs: 200,
     serviceVersion: '0.1.0-test',
     auth: unusedAuthOptions,
+    organizations: Router(),
     ...overrides,
   };
 

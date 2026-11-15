@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { useAuth } from '../auth/auth-context';
 import { Badge, type BadgeTone } from '../components/ui/badge';
 import { buttonClassName } from '../components/ui/button';
 import { Icon } from '../components/icons';
@@ -19,8 +20,8 @@ const foundationAreas: FoundationArea[] = [
     index: '01',
     title: 'Organization & tenancy',
     description:
-      'Organization is the tenant boundary. Slugs, timestamps, and ownership relationships are ready for organization-scoped data.',
-    status: 'Schema ready',
+      'Organizations are the tenant boundary. Settings, membership, and every organization-scoped query resolve through verified access.',
+    status: 'Live',
     tone: 'sage',
   },
   {
@@ -28,7 +29,7 @@ const foundationAreas: FoundationArea[] = [
     title: 'People & membership',
     description:
       'A global User identity is separated from tenant-local Membership, allowing one person to belong to multiple organizations.',
-    status: 'Schema ready',
+    status: 'Live',
     tone: 'sage',
   },
   {
@@ -41,19 +42,19 @@ const foundationAreas: FoundationArea[] = [
   },
   {
     index: '04',
-    title: 'Role structure',
+    title: 'Roles & permissions',
     description:
-      'Roles are organization-scoped and each workspace begins with an owner membership. Permission enforcement is deliberately deferred until RBAC.',
-    status: 'RBAC later',
-    tone: 'brass',
+      'Organization-scoped roles carry a system permission catalog. Assignment, escalation, last-owner, and tenant rules are enforced server-side.',
+    status: 'Live',
+    tone: 'sage',
   },
 ];
 
 const foundationNotes: Array<[string, string]> = [
-  ['API', 'Express 5 with typed contracts, centralized errors, and auth middleware.'],
-  ['Data', 'PostgreSQL 17, Prisma 7, and five core models.'],
+  ['API', 'Express 5 with typed contracts, centralized errors, and tenant middleware.'],
+  ['Data', 'PostgreSQL 17, Prisma 7, and eight core models.'],
   ['Interface', 'React 19, Vite 8, and a token-driven Tailwind system.'],
-  ['Boundary', 'RBAC, invitations, and HR workflows remain future phases.'],
+  ['Boundary', 'Employee, attendance, leave, and payroll workflows remain future phases.'],
 ];
 
 function HeroComposition() {
@@ -114,16 +115,19 @@ function HeroComposition() {
 }
 
 export function OverviewPage() {
+  const { hasPermission, activeMembership } = useAuth();
+  const canViewOrganization = hasPermission('organization.view');
+
   return (
     <div className="page-rise space-y-9 sm:space-y-11">
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 2 adds secure accounts, organizations, and server-held sessions."
+        description="A considered foundation for the systems that hold an organization together. Phase 3 adds organization management and role-based access control."
         actions={
           <Badge tone="sage">
             <StatusDot tone="up" />
-            Phase 2 · Authentication
+            Phase 3 · Access control
           </Badge>
         }
       />
@@ -153,16 +157,18 @@ export function OverviewPage() {
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link
-                to="/people"
-                className={buttonClassName({ variant: 'light', className: 'group' })}
-              >
-                Open people shell
-                <Icon
-                  name="arrow-right"
-                  className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
-                />
-              </Link>
+              {canViewOrganization ? (
+                <Link
+                  to="/organization"
+                  className={buttonClassName({ variant: 'light', className: 'group' })}
+                >
+                  Open organization
+                  <Icon
+                    name="arrow-right"
+                    className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                  />
+                </Link>
+              ) : null}
               <Link
                 to="/design"
                 className="inline-flex h-11 items-center gap-2 px-1 text-[11px] font-semibold text-bone-300 transition-colors hover:text-bone-50"
@@ -174,8 +180,8 @@ export function OverviewPage() {
 
             <div className="mt-auto flex flex-wrap gap-x-6 gap-y-2 border-t border-bone-50/15 pt-5 font-mono text-[7px] uppercase tracking-[0.15em] text-bone-400">
               <span>Multi-tenant by design</span>
-              <span>Five core models</span>
-              <span>Server-held sessions</span>
+              <span>Server-enforced permissions</span>
+              <span>Append-only audit log</span>
             </div>
           </div>
         </div>
@@ -197,8 +203,8 @@ export function OverviewPage() {
             </h2>
           </div>
           <p className="max-w-sm text-[10px] leading-5 text-ink-500">
-            Five models establish tenancy, identity, credentials, sessions, membership, and role
-            structure. Permissions remain intentionally unenforced.
+            Eight models establish tenancy, identity, credentials, sessions, membership, roles,
+            permissions, and audit history. Authorization is enforced end to end.
           </p>
         </div>
 
@@ -228,31 +234,36 @@ export function OverviewPage() {
         <div className="relative overflow-hidden border border-ink-900/15 bg-bone-50 p-7 sm:p-9">
           <div className="relative flex items-center justify-between gap-3">
             <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-clay-600">
-              People directory
+              Active access
             </p>
-            <Badge tone="neutral">Empty by design</Badge>
+            <Badge tone="brass">{activeMembership?.role?.name ?? 'No role'}</Badge>
           </div>
           <div className="relative mt-12 max-w-lg">
             <span className="grid h-11 w-11 place-items-center border border-ink-900/15 bg-bone-200/50 text-ink-600">
-              <Icon name="people" className="h-5 w-5" />
+              <Icon name="shield" className="h-5 w-5" />
             </span>
             <h2 className="mt-6 font-display text-[38px] leading-[0.98] tracking-[-0.035em] text-ink-950">
-              Your directory starts here.
+              Access, clearly bounded.
             </h2>
             <p className="mt-4 text-[12px] leading-6 text-ink-600">
-              No people records yet. Accounts and memberships are live; profiles, invitations, and
-              lifecycle workflows arrive in a later phase.
+              {activeMembership
+                ? `${activeMembership.organization.name} is your active organization. Your role carries ${
+                    activeMembership.role?.permissions.length ?? 0
+                  } permissions, and the API checks every request against them.`
+                : 'No active organization is selected. Join or select an organization to see its people and access model.'}
             </p>
-            <Link
-              to="/people"
-              className="group mt-7 inline-flex items-center gap-2 text-[11px] font-semibold text-ink-800 transition-colors hover:text-clay-600"
-            >
-              Preview the people area
-              <Icon
-                name="arrow-right"
-                className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
-              />
-            </Link>
+            {canViewOrganization ? (
+              <Link
+                to="/organization"
+                className="group mt-7 inline-flex items-center gap-2 text-[11px] font-semibold text-ink-800 transition-colors hover:text-clay-600"
+              >
+                Open organization management
+                <Icon
+                  name="arrow-right"
+                  className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5"
+                />
+              </Link>
+            ) : null}
           </div>
         </div>
 

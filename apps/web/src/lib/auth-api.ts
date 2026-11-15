@@ -30,3 +30,11 @@ export function logoutAccount(): Promise<{ signedOut: true }> {
 export function fetchCurrentSession(signal?: AbortSignal): Promise<AuthSessionData> {
   return apiRequest('/api/auth/me', authSessionDataSchema, signal ? { signal } : {});
 }
+
+/** Persist a verified tenant choice on the server-held session. */
+export function switchActiveOrganization(organizationId: string): Promise<AuthSessionData> {
+  return apiRequest('/api/auth/organization', authSessionDataSchema, {
+    method: 'POST',
+    body: { organizationId },
+  });
+}

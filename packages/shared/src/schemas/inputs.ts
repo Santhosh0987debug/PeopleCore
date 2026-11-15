@@ -6,6 +6,7 @@ import {
   slugSchema,
   uuidSchema,
 } from './common.js';
+import { permissionKeySchema } from './permissions.js';
 
 export const organizationCreateInputSchema = z.object({
   name: boundedStringSchema(160, 2),
@@ -26,9 +27,31 @@ export const roleCreateInputSchema = z.object({
   key: roleKeySchema,
   name: boundedStringSchema(120, 2),
   description: boundedStringSchema(500).optional(),
+  permissions: z.array(permissionKeySchema).max(100).default([]),
 });
 
 export type RoleCreateInput = z.infer<typeof roleCreateInputSchema>;
+
+export const roleUpdateInputSchema = z
+  .object({
+    name: boundedStringSchema(120, 2).optional(),
+    description: boundedStringSchema(500).nullable().optional(),
+    permissions: z.array(permissionKeySchema).max(100).optional(),
+  })
+  .superRefine((value, context) => {
+    if (
+      value.name === undefined &&
+      value.description === undefined &&
+      value.permissions === undefined
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Provide at least one field to update.',
+      });
+    }
+  });
+
+export type RoleUpdateInput = z.infer<typeof roleUpdateInputSchema>;
 
 export const membershipCreateInputSchema = z.object({
   userId: uuidSchema,
@@ -36,6 +59,34 @@ export const membershipCreateInputSchema = z.object({
 });
 
 export type MembershipCreateInput = z.infer<typeof membershipCreateInputSchema>;
+
+export const membershipRoleUpdateInputSchema = z.object({
+  roleId: uuidSchema,
+});
+
+export type MembershipRoleUpdateInput = z.infer<typeof membershipRoleUpdateInputSchema>;
+
+export const organizationUpdateInputSchema = z
+  .object({
+    name: boundedStringSchema(160, 2).optional(),
+    slug: slugSchema.optional(),
+  })
+  .superRefine((value, context) => {
+    if (value.name === undefined && value.slug === undefined) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Provide at least one field to update.',
+      });
+    }
+  });
+
+export type OrganizationUpdateInput = z.infer<typeof organizationUpdateInputSchema>;
+
+export const organizationSwitchInputSchema = z.object({
+  organizationId: uuidSchema,
+});
+
+export type OrganizationSwitchInput = z.infer<typeof organizationSwitchInputSchema>;
 
 /**
  * Authentication credentials. Passwords are only validated on registration and

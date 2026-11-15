@@ -1,5 +1,6 @@
 import type { AuthMembership, AuthSessionData } from '@peoplecore/shared';
 import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
+import { permissionKeysFromRole } from '../rbac/authorization.js';
 import { generateSessionToken, hashSessionToken } from './tokens.js';
 import type { AuthenticatedSession, RequestMetadata, SessionService } from './types.js';
 
@@ -10,7 +11,16 @@ export function authUserInclude() {
   return {
     memberships: {
       where: { status: 'ACTIVE' as const },
-      include: { organization: true, role: true },
+      include: {
+        organization: true,
+        role: {
+          include: {
+            permissions: {
+              include: { permission: true },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: 'asc' as const },
     },
   } as const;
@@ -22,7 +32,29 @@ export type AuthUserRecord = Prisma.UserGetPayload<{
 
 const TOUCH_INTERVAL_MS = 60_000;
 
-export function toAuthSessionData(user: AuthUserRecord): AuthSessionData {
+/**
+ * Choose a tenant context for the session. A requested organization is honored
+ * only when it matches an active membership; otherwise the first active
+ * membership becomes the fallback.
+ */
+function resolveActiveOrganizationId(
+  memberships: AuthMembership[],
+  requestedOrganizationId: string | null | undefined,
+): string | null {
+  if (
+    requestedOrganizationId &&
+    memberships.some((membership) => membership.organization.id === requestedOrganizationId)
+  ) {
+    return requestedOrganizationId;
+  }
+
+  return memberships[0]?.organization.id ?? null;
+}
+
+export function toAuthSessionData(
+  user: AuthUserRecord,
+  requestedOrganizationId?: string | null,
+): AuthSessionData {
   const memberships: AuthMembership[] = user.memberships.map((membership) => ({
     id: membership.id,
     status: membership.status,
@@ -32,6 +64,7 @@ export function toAuthSessionData(user: AuthUserRecord): AuthSessionData {
           id: membership.role.id,
           key: membership.role.key,
           name: membership.role.name,
+          permissions: permissionKeysFromRole(membership.role),
         }
       : null,
     organization: {
@@ -50,13 +83,14 @@ export function toAuthSessionData(user: AuthUserRecord): AuthSessionData {
       createdAt: user.createdAt.toISOString(),
     },
     memberships,
-    activeOrganizationId: memberships[0]?.organization.id ?? null,
+    activeOrganizationId: resolveActiveOrganizationId(memberships, requestedOrganizationId),
   };
 }
 
 export interface CreateSessionRecordOptions {
   userId: string;
   tokenHash: string;
+  activeOrganizationId?: string | null;
   expiresAt: Date;
   metadata: RequestMetadata;
   now: Date;
@@ -64,12 +98,20 @@ export interface CreateSessionRecordOptions {
 
 export async function createSessionRecord(
   database: AuthDatabase,
-  { userId, tokenHash, expiresAt, metadata, now }: CreateSessionRecordOptions,
+  {
+    userId,
+    tokenHash,
+    activeOrganizationId = null,
+    expiresAt,
+    metadata,
+    now,
+  }: CreateSessionRecordOptions,
 ): Promise<void> {
   await database.session.create({
     data: {
       userId,
       tokenHash,
+      activeOrganizationId,
       expiresAt,
       lastUsedAt: now,
       rotatedAt: now,
@@ -146,13 +188,73 @@ export function createSessionService({
         });
       }
 
+      const data = toAuthSessionData(session.user, session.activeOrganizationId);
+
+      // Repair a stale tenant context when a membership was removed or
+      // suspended since the session selected it.
+      if (data.activeOrganizationId !== session.activeOrganizationId) {
+        await client.session.updateMany({
+          where: { id: session.id, revokedAt: null },
+          data: { activeOrganizationId: data.activeOrganizationId },
+        });
+      }
+
       return {
         sessionId: session.id,
         expiresAt: session.expiresAt,
         remainingMs,
-        data: toAuthSessionData(session.user),
+        data,
         rotatedToken,
       };
+    },
+
+    async setActiveOrganization(
+      sessionId: string,
+      userId: string,
+      organizationId: string,
+    ): Promise<AuthSessionData | null> {
+      const membership = await client.membership.findUnique({
+        where: {
+          organizationId_userId: {
+            organizationId,
+            userId,
+          },
+        },
+        select: {
+          status: true,
+        },
+      });
+
+      if (!membership || membership.status !== 'ACTIVE') {
+        return null;
+      }
+
+      const updated = await client.session.updateMany({
+        where: {
+          id: sessionId,
+          userId,
+          revokedAt: null,
+        },
+        data: {
+          activeOrganizationId: organizationId,
+          lastUsedAt: now(),
+        },
+      });
+
+      if (updated.count !== 1) {
+        return null;
+      }
+
+      const user = await client.user.findUnique({
+        where: { id: userId },
+        include: authUserInclude(),
+      });
+
+      if (!user) {
+        return null;
+      }
+
+      return toAuthSessionData(user, organizationId);
     },
   };
 }

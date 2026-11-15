@@ -2,10 +2,12 @@
 
 A production-oriented, multi-tenant HRMS platform built as an npm-workspaces monorepo.
 
-**Status: Phase 2 — Authentication & Session Management.** Phase 1 established the
-application shell, contracts, data model, tooling, and design language. Phase 2 adds secure
-accounts, organization onboarding, database-backed sessions, and authenticated application
-routes. RBAC enforcement, invitations, and HR workflows remain intentionally out of scope.
+**Status: Phase 3 — Organization Management & Role-Based Access Control.** Phase 1 established
+the application shell, contracts, data model, tooling, and design language. Phase 2 added
+secure accounts, organization onboarding, database-backed sessions, and authenticated routes.
+Phase 3 adds a system permission catalog, organization-scoped roles, member and role
+administration, tenant switching, and an append-only audit log. Employee records, invitations,
+attendance, leave, payroll, and self-service workflows remain intentionally out of scope.
 
 ---
 
@@ -15,16 +17,30 @@ routes. RBAC enforcement, invitations, and HR workflows remain intentionally out
 - A React application shell with responsive navigation, protected routes, session restoration,
   and a distinctive warm bone/ink/clay/sage/brass visual system.
 - Email/password registration and login with Argon2id password hashing.
-- Transactional onboarding that creates a `User`, `Organization`, owner `Role`, and active
-  `Membership` in one database transaction.
+- Transactional onboarding that creates a `User`, `Organization`, all four system roles, the
+  owner `Membership`, and the initial `Session` in one database transaction.
 - Server-held sessions with opaque 256-bit tokens, SHA-256 token hashes at rest, expiry,
-  revocation, and rotation.
+  revocation, rotation, and an active-organization pointer.
 - HTTP-only, SameSite=Lax session cookies that become Secure when `NODE_ENV=production`.
 - Login rate limiting, generic credential failures, centralized errors, and no sensitive
   credential or session data in API responses or request logs.
 - A Prisma 7 schema and committed PostgreSQL migrations for organizations, users, credentials,
-  memberships, roles, and sessions.
-- Shared TypeScript types and Zod contracts for auth inputs and safe auth responses.
+  memberships, roles, permissions, role grants, sessions, and audit events.
+- System-defined permission catalog covering organization, member, role, employee, attendance,
+  leave, payroll, and reporting modules.
+- Organization-scoped roles with an immutable system baseline (Owner, Admin, HR Manager,
+  Employee) plus editable custom roles.
+- Tenant-scoped organization settings, member directory and detail, role assignment, member
+  removal, role management, and a permission editor.
+- Server-enforced authorization on every organization endpoint. Non-members receive `403`,
+  cross-tenant resource identifiers receive `404`, and actors cannot grant permissions they do
+  not hold.
+- Last-owner protection using a transaction with a row lock; concurrent demotions cannot leave
+  an organization without an owner.
+- An append-only audit trail for settings changes, member role changes, member removals, and
+  role create/update/delete operations.
+- Shared TypeScript types and Zod contracts for auth inputs, organization management payloads,
+  permission keys, and safe response projections.
 - ESLint, Prettier, Vitest, Supertest, Docker Compose, and CI.
 
 ## Architecture
@@ -41,21 +57,22 @@ PeopleCore/
 │   │   │   ├── config/         # Environment loading + validation
 │   │   │   ├── db/             # Prisma client and PostgreSQL adapter
 │   │   │   ├── http/           # API errors and response helpers
-│   │   │   ├── lib/            # Logger and timeout utilities
-│   │   │   ├── middleware/     # Request ID, auth, rate limit, errors, 404
-│   │   │   ├── routes/         # Health, readiness, and auth routes
+│   │   │   ├── lib/            # Logger, timeout, Prisma error helpers
+│   │   │   ├── middleware/     # Request ID, auth, tenant, rate limit, errors, 404
+│   │   │   ├── rbac/           # Seed, authorization, organization service, audit
+│   │   │   ├── routes/         # Health, readiness, auth, organization routes
 │   │   │   ├── app.ts          # Express application factory
 │   │   │   └── index.ts        # Bootstrap + graceful shutdown
-│   │   └── test/               # Health and auth integration tests
+│   │   └── test/               # Health, auth, environment, organization tests
 │   └── web/                    # React application
 │       ├── public/
 │       └── src/
 │           ├── auth/           # Provider, hooks, guards
-│           ├── components/     # Shell, auth forms, UI primitives
+│           ├── components/     # Shell, forms, organization UI, primitives
 │           ├── content/        # Planned-page content
 │           ├── hooks/          # System status polling
-│           ├── lib/            # API client, auth errors, navigation
-│           └── pages/          # Auth, overview, placeholders, design, 404
+│           ├── lib/            # API clients, errors, permissions, navigation
+│           └── pages/          # Auth, overview, organization, design, 404
 ├── packages/
 │   └── shared/                 # Contracts, domain types, Zod utilities
 ├── .github/workflows/ci.yml
@@ -80,6 +97,7 @@ PeopleCore/
 | Frontend   | React 19, Vite 8, React Router 7, Tailwind CSS 4      |
 | Backend    | Node.js, Express 5, Pino                              |
 | Auth       | Argon2id via `@node-rs/argon2`, opaque DB sessions    |
+| Access     | Organization-scoped RBAC, permission subsets, audit   |
 | Database   | PostgreSQL 17, Prisma ORM 7 with `@prisma/adapter-pg` |
 | Validation | Zod 4 (shared contracts and server environment)       |
 | Testing    | Vitest 5, Supertest                                   |
@@ -173,8 +191,9 @@ Validation errors never echo connection strings or credentials.
 - Registration accepts first name, last name, email, organization name, organization slug,
   password, and confirmation. All inputs are validated with shared Zod schemas and normalized
   (trimmed email/names/slug, lowercased email).
-- A single transaction creates the `User`, `Organization`, system `owner` `Role`, active
-  `Membership`, and initial `Session`. If any write fails, none are committed.
+- A single transaction creates the `User`, `Organization`, all four system `Role` records with
+  their permission grants, active owner `Membership`, and initial `Session`. If any write fails,
+  none are committed. The seed is idempotent and repairs missing default roles on startup.
 - Duplicate emails and organization slugs return stable `409` conflicts. Email and slug
   uniqueness are also enforced by PostgreSQL constraints to close race conditions.
 - Login failures for an unknown email and a wrong password return the same status, code, and
@@ -204,6 +223,95 @@ CORS origin. `SameSite=Lax` prevents the session cookie from being sent on cross
 state-changing requests. CORS credential support is disabled when the configured origin is `*`,
 so cookie-authenticated deployments must list explicit origins. Add an explicit anti-CSRF token
 if the API is ever deployed cross-site.
+
+## Roles & permissions
+
+### Permission catalog
+
+Permissions are global, system-defined definitions. They are grouped by module and use a
+`<module>.<action>` naming convention. Roles are organization-scoped and grant permissions
+through `RolePermission` rows.
+
+| Module       | Permissions                                                                  |
+| ------------ | ---------------------------------------------------------------------------- |
+| Organization | `organization.view`, `organization.update`                                   |
+| Members      | `members.view`, `members.manage`                                             |
+| Roles        | `roles.view`, `roles.manage`                                                 |
+| Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete` |
+| Attendance   | `attendance.view`, `attendance.manage`                                       |
+| Leave        | `leave.view`, `leave.manage`                                                 |
+| Payroll      | `payroll.view`, `payroll.manage`                                             |
+| Reports      | `reports.view`                                                               |
+
+### Default roles
+
+Every organization receives four immutable system roles. Registration seeds them, and startup
+seeding repairs any organization missing part of the baseline without duplicating grants.
+
+| Role       | Key          | Default permissions                                                                                                        |
+| ---------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| Owner      | `owner`      | Full catalog                                                                                                               |
+| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `reports.view` |
+| HR Manager | `hr_manager` | `organization.view`, `members.view`, and all employee, attendance, leave, and report permissions. Payroll is excluded.     |
+| Employee   | `employee`   | `organization.view`                                                                                                        |
+
+Custom roles are created inside one organization, may use any non-system key, and can be
+renamed, re-permissioned, or deleted when no membership references them. System roles cannot be
+edited or deleted through the API. Only one role may be assigned to a membership; multiple
+roles per membership are not supported.
+
+### Tenant resolution
+
+- The tenant is always derived from the authenticated session's `activeOrganizationId` plus a
+  verified `ACTIVE` membership. A browser-supplied organization identifier is never trusted.
+- `POST /api/auth/organization` switches the session's active organization only after verifying
+  an active membership. A non-member organization returns `404 NOT_FOUND`.
+- When a selected membership is removed or suspended, the next authenticated request falls
+  back to the user's first active membership, or to no organization. The repaired pointer is
+  persisted on the session.
+- A user with no active membership can still authenticate but cannot use organization routes;
+  those return `403 FORBIDDEN` with a request to select an organization.
+
+### Authorization rules
+
+- Authentication is required for every organization route. A missing or expired session returns
+  `401 UNAUTHENTICATED`.
+- An active membership in the resolved tenant is required. A user who is not an active member
+  receives `403 FORBIDDEN`.
+- Every route checks a specific permission after tenant resolution. The browser uses the same
+  permission list to hide unavailable navigation and actions, but the API remains authoritative.
+- Resource identifiers are always queried with `organizationId` in the predicate. A member or
+  role that exists in another tenant returns `404 NOT_FOUND`, preventing cross-tenant IDOR.
+- Role creation and role updates restrict requested permission sets to those the actor holds.
+  Assigning a role with permissions outside the actor's set returns `403
+PERMISSION_ESCALATION`.
+- Only an owner can assign the Owner role or change another owner's role. Custom roles that
+  already grant permissions outside the actor's set are read-only to that actor.
+- Removing or demoting the last active owner is rejected with `409 LAST_OWNER_PROTECTED`. The
+  check locks the organization's active owner rows inside the transaction so concurrent
+  requests cannot both succeed.
+- Settings updates, role assignment, member removal, and role mutations are transactional and
+  write their audit event in the same transaction.
+- Identifiers are validated as UUIDs; malformed identifiers and payloads return `422
+VALIDATION_ERROR` before any query.
+- Domain conflicts return stable codes: `409 ROLE_KEY_IN_USE`, `409 ROLE_IN_USE`, `409
+SYSTEM_ROLE_PROTECTED`, and `409 LAST_OWNER_PROTECTED`.
+
+### Audit log
+
+`AuditLog` is append-only through the application. It records the actor user, organization,
+action, target type and identifier, timestamp, and a small safe metadata object. No secrets,
+session tokens, or password material are stored. Recorded actions:
+
+- `ORGANIZATION_UPDATED`
+- `MEMBER_ROLE_CHANGED`
+- `MEMBER_REMOVED`
+- `ROLE_CREATED`
+- `ROLE_UPDATED`
+- `ROLE_DELETED`
+
+There is intentionally no audit read endpoint in this phase; records are queryable directly in
+the database for operations and future reporting.
 
 ## API
 
@@ -302,7 +410,12 @@ Requires a valid session cookie. Returns the authenticated user and active membe
         "id": "...",
         "status": "ACTIVE",
         "joinedAt": "2026-01-01T12:00:00.000Z",
-        "role": { "id": "...", "key": "owner", "name": "Owner" },
+        "role": {
+          "id": "...",
+          "key": "owner",
+          "name": "Owner",
+          "permissions": ["organization.view", "organization.update"]
+        },
         "organization": {
           "id": "...",
           "name": "Northwind People",
@@ -319,20 +432,93 @@ Requires a valid session cookie. Returns the authenticated user and active membe
 Missing, invalid, expired, or revoked sessions return `401 UNAUTHENTICATED`. Responses never
 contain password hashes, token hashes, or raw tokens.
 
+### `POST /api/auth/organization`
+
+Switches the active organization on the current server-held session after verifying an active
+membership. The server persists the choice, so it survives refreshes.
+
+```json
+{ "organizationId": "5f0c3c62-..." }
+```
+
+Returns `200` with the same safe session payload as `/api/auth/me`. A user who is not an active
+member of the requested organization receives `404 NOT_FOUND`; malformed identifiers return
+`422 VALIDATION_ERROR`.
+
+### Organization management
+
+All routes below require an authenticated session and an active membership in the resolved
+tenant. The organization identifier is never accepted from the client.
+
+| Method   | Path                                     | Permission            | Purpose                                  |
+| -------- | ---------------------------------------- | --------------------- | ---------------------------------------- |
+| `GET`    | `/api/organizations/current`             | `organization.view`   | Organization context, role, and counts   |
+| `PATCH`  | `/api/organizations/current`             | `organization.update` | Update name and/or slug                  |
+| `GET`    | `/api/organizations/current/members`     | `members.view`        | List memberships                         |
+| `GET`    | `/api/organizations/current/members/:id` | `members.view`        | Member detail                            |
+| `PATCH`  | `/api/organizations/current/members/:id` | `members.manage`      | Assign a role                            |
+| `DELETE` | `/api/organizations/current/members/:id` | `members.manage`      | Remove a membership                      |
+| `GET`    | `/api/organizations/current/roles`       | `roles.view`          | List roles with permission counts        |
+| `POST`   | `/api/organizations/current/roles`       | `roles.manage`        | Create a custom role                     |
+| `GET`    | `/api/organizations/current/roles/:id`   | `roles.view`          | Role detail with permissions             |
+| `PATCH`  | `/api/organizations/current/roles/:id`   | `roles.manage`        | Update name, description, or permissions |
+| `DELETE` | `/api/organizations/current/roles/:id`   | `roles.manage`        | Delete an unused custom role             |
+
+Settings updates accept a partial payload:
+
+```json
+{ "name": "Northwind People", "slug": "northwind-people" }
+```
+
+Role assignment accepts one role identifier:
+
+```json
+{ "roleId": "d3f1c2a4-..." }
+```
+
+Role creation requires a key, a name, and a permission array. Role updates accept any subset
+of `name`, `description`, and `permissions`. Permissions are normalized to catalog order and
+de-duplicated.
+
+Removal responses are explicit:
+
+```json
+{ "removed": true, "membershipId": "..." }
+{ "deleted": true, "roleId": "..." }
+```
+
+Common failures:
+
+- `403 FORBIDDEN` — missing permission, non-member, or no active organization.
+- `403 PERMISSION_ESCALATION` — requested permissions exceed the actor's set.
+- `404 NOT_FOUND` — member or role does not belong to the active organization.
+- `409 ORGANIZATION_SLUG_IN_USE` — slug collision.
+- `409 ROLE_KEY_IN_USE` — duplicate custom role key in the organization.
+- `409 ROLE_IN_USE` — role still assigned to memberships.
+- `409 SYSTEM_ROLE_PROTECTED` — attempted change to a system role.
+- `409 LAST_OWNER_PROTECTED` — attempted removal or demotion of the last owner.
+- `422 VALIDATION_ERROR` — malformed UUID, unknown permission key, or invalid payload.
+
 ### Error codes
 
-| Code                       | Typical status | Meaning                              |
-| -------------------------- | -------------- | ------------------------------------ |
-| `VALIDATION_ERROR`         | 422            | Shared Zod validation failed         |
-| `BAD_REQUEST`              | 400            | Malformed JSON or request            |
-| `UNAUTHENTICATED`          | 401            | Missing, expired, or revoked session |
-| `INVALID_CREDENTIALS`      | 401            | Generic email/password failure       |
-| `EMAIL_IN_USE`             | 409            | Email already belongs to an account  |
-| `ORGANIZATION_SLUG_IN_USE` | 409            | Organization slug already exists     |
-| `RATE_LIMITED`             | 429            | Login rate limit exceeded            |
-| `NOT_FOUND`                | 404            | Route not found                      |
-| `SERVICE_NOT_READY`        | 503            | Readiness check failed               |
-| `INTERNAL_ERROR`           | 500            | Safe unexpected-error response       |
+| Code                       | Typical status | Meaning                                                 |
+| -------------------------- | -------------- | ------------------------------------------------------- |
+| `VALIDATION_ERROR`         | 422            | Shared Zod validation failed                            |
+| `BAD_REQUEST`              | 400            | Malformed JSON or request                               |
+| `UNAUTHENTICATED`          | 401            | Missing, expired, or revoked session                    |
+| `FORBIDDEN`                | 403            | Missing permission, membership, or active organization  |
+| `PERMISSION_ESCALATION`    | 403            | Requested permissions exceed the actor's set            |
+| `INVALID_CREDENTIALS`      | 401            | Generic email/password failure                          |
+| `EMAIL_IN_USE`             | 409            | Email already belongs to an account                     |
+| `ORGANIZATION_SLUG_IN_USE` | 409            | Organization slug already exists                        |
+| `ROLE_KEY_IN_USE`          | 409            | Role key already exists in the organization             |
+| `ROLE_IN_USE`              | 409            | Role is still assigned to memberships                   |
+| `SYSTEM_ROLE_PROTECTED`    | 409            | System role cannot be changed or deleted                |
+| `LAST_OWNER_PROTECTED`     | 409            | Last active owner cannot be removed or demoted          |
+| `RATE_LIMITED`             | 429            | Login rate limit exceeded                               |
+| `NOT_FOUND`                | 404            | Route, member, or role not found in the resolved tenant |
+| `SERVICE_NOT_READY`        | 503            | Readiness check failed                                  |
+| `INTERNAL_ERROR`           | 500            | Safe unexpected-error response                          |
 
 ### Operational behavior
 
@@ -351,14 +537,17 @@ contain password hashes, token hashes, or raw tokens.
 Schema: `apps/server/prisma/schema.prisma`. Connection URLs live in `prisma.config.ts`, as
 required by Prisma 7.
 
-| Model              | Purpose                                                                                |
-| ------------------ | -------------------------------------------------------------------------------------- |
-| `Organization`     | Tenant boundary. Unique slug, timestamps.                                              |
-| `User`             | Global identity with unique email, names, and Argon2id `passwordHash`.                 |
-| `Session`          | Server-held session: unique token hash, expiry, rotation, revocation, client metadata. |
-| `Membership`       | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`.         |
-| `Role`             | Organization-scoped role definition; unique per `(organizationId, key)`.               |
-| `MembershipStatus` | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                      |
+| Model              | Purpose                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| `Organization`     | Tenant boundary. Unique slug, timestamps.                                                              |
+| `User`             | Global identity with unique email, names, and Argon2id `passwordHash`.                                 |
+| `Session`          | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.  |
+| `Membership`       | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.      |
+| `Role`             | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.             |
+| `Permission`       | Global permission definition keyed by the catalog key.                                                 |
+| `RolePermission`   | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                       |
+| `AuditLog`         | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata. |
+| `MembershipStatus` | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                      |
 
 Design decisions:
 
@@ -367,36 +556,60 @@ Design decisions:
   domain tables; only SHA-256 digests are stored in `sessions`.
 - Session deletes cascade with the owning user. Indexes cover user sessions and expiry
   cleanup.
+- `sessions.activeOrganizationId` references an organization with `ON DELETE SET NULL`, so a
+  removed organization cannot break session restoration.
+- `memberships.roleId` references an organization-scoped role. Role deletion is restricted
+  while memberships reference it; the API enforces the same rule with `ROLE_IN_USE`.
+- Permissions are global definitions. Roles grant them through `role_permissions`, and role
+  deletion cascades its grants. The catalog is seeded idempotently from shared contracts.
+- System roles are marked with `isSystem`; the API rejects edits and deletes for them and
+  rejects custom role keys that collide with system keys.
+- Audit rows are written only by the application in the same transaction as the mutation.
 - Timestamps use `timestamptz(3)`; IDs are database-generated UUIDs (`gen_random_uuid()`).
 - The Phase 2 migration adds `passwordHash` safely for legacy rows by assigning an unusable
   placeholder before enforcing `NOT NULL`. Phase 1 had no account-creation path, so such rows
   are not expected; any legacy user would need a future password-reset flow.
-- Roles exist structurally and registration assigns the system owner role. **No permission
-  checks are enforced.** RBAC belongs to a later phase.
 
 ## Frontend
 
 Routes:
 
-| Route           | Access        | Purpose                                                 |
-| --------------- | ------------- | ------------------------------------------------------- |
-| `/login`        | Public only   | Sign in, password visibility toggle, generic errors     |
-| `/register`     | Public only   | Create account, organization, and owner membership      |
-| `/`             | Authenticated | Overview with live API/database readiness and workspace |
-| `/people`       | Authenticated | Placeholder for the future people directory             |
-| `/organization` | Authenticated | Placeholder for future organization administration      |
-| `/design`       | Authenticated | Living design-system reference                          |
-| `*`             | Authenticated | Branded 404                                             |
+| Route                                 | Access         | Purpose                                                         |
+| ------------------------------------- | -------------- | --------------------------------------------------------------- |
+| `/login`                              | Public only    | Sign in, password visibility toggle, generic errors             |
+| `/register`                           | Public only    | Create account, organization, roles, and owner membership       |
+| `/`                                   | Authenticated  | Overview with live readiness, active role, and access summary   |
+| `/people`                             | Authenticated  | Placeholder for the future employee directory                   |
+| `/organization`                       | Authenticated  | Organization overview, access snapshot, and counts              |
+| `/organization/settings`              | Authenticated  | Organization identity; editable with `organization.update`      |
+| `/organization/members`               | `members.view` | Member directory with search                                    |
+| `/organization/members/:membershipId` | `members.view` | Member detail, effective permissions, role assignment, removal  |
+| `/organization/roles`                 | `roles.view`   | System and custom role catalog                                  |
+| `/organization/roles/new`             | `roles.manage` | Create a custom role with the permission editor                 |
+| `/organization/roles/:roleId`         | `roles.view`   | Role detail; editable with `roles.manage` and sufficient access |
+| `/design`                             | Authenticated  | Living design-system reference                                  |
+| `*`                                   | Authenticated  | Branded 404                                                     |
 
 Behavior:
 
 - The auth provider restores the session by calling `/api/auth/me` on load, so refresh keeps
-  the user signed in.
+  the user signed in and preserves the active organization.
+- The active membership is derived from `activeOrganizationId`; its role permissions drive
+  navigation filtering and action visibility.
+- Users with more than one active membership get an organization switcher in the topbar. The
+  server persists the switch, and organization-scoped screens reload in the new tenant.
 - Unauthenticated visits to protected routes redirect to `/login` and preserve the intended
   internal path for post-login navigation.
 - Authenticated visits to `/login` or `/register` redirect into the workspace.
 - Login and registration validate with the same shared Zod schemas as the API, show inline
   field errors, and map API conflicts back to the relevant field.
+- Organization settings, member, and role screens have distinct loading, empty, and error
+  states with retry actions.
+- Role assignment disables roles the actor cannot grant and explains why. The permission
+  editor disables permissions outside the actor's set and provides per-module select-all.
+- Destructive actions (member removal, role deletion) require confirmation, display server
+  failures inside the dialog, and report success through an accessible toast.
+- Route-level permission gates are a convenience only; the API re-checks every action.
 - Logout revokes the server session, clears the local auth state, and returns to `/login`.
 - The shell displays the active organization, signed-in user, and a sign-out action.
 - Auth tokens are never placed in `localStorage` or `sessionStorage`.
@@ -429,12 +642,27 @@ Or run everything after migrations:
 npm run verify
 ```
 
-Auth integration tests use `TEST_DATABASE_URL` when set, otherwise `DATABASE_URL`. They are
-skipped when neither is configured; CI provides PostgreSQL 17 and applies migrations before
-running the suite. The tests cover registration and login, duplicate email/slug handling,
-password hashing, session persistence, expiry, revocation, rotation, logout invalidation,
-unauthenticated rejection, authenticated retrieval, organization/membership consistency,
-rate limiting, and cookie attributes.
+Auth and organization integration tests use `TEST_DATABASE_URL` when set, otherwise
+`DATABASE_URL`. They are skipped when neither is configured; CI provides PostgreSQL 17 and
+applies migrations before running the suite. Server test files run serially because they share
+one database and reset tenant tables between cases.
+
+Coverage includes:
+
+- Registration and login, duplicate email/slug handling, password hashing, session
+  persistence, expiry, revocation, rotation, logout invalidation, rate limiting, cookie
+  attributes, and unauthenticated rejection.
+- Default role seeding and the owner's full permission catalog.
+- Organization settings updates, slug conflicts, and audit creation.
+- Member listing/detail, role assignment, and removal.
+- Custom role creation, permission updates, key conflicts, and deletion rules.
+- Non-member and cross-tenant access returning `403`/`404` without leaking records.
+- Permission escalation attempts, owner-only role assignment, and system-role protection.
+- Last-owner protection under demotion and removal.
+- Inactive memberships, organization switching, and stale-context repair.
+- Transactional consistency of mutations and their audit events.
+- Frontend permission grouping, escalation checks, role-key derivation, navigation filtering,
+  and API error mapping.
 
 ### API smoke test
 
@@ -459,6 +687,15 @@ Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/register `
 # Restore the authenticated user
 Invoke-RestMethod -Uri http://localhost:4000/api/auth/me -WebSession $session
 
+# Organization context, members, and roles
+Invoke-RestMethod -Uri http://localhost:4000/api/organizations/current -WebSession $session
+Invoke-RestMethod -Uri http://localhost:4000/api/organizations/current/members -WebSession $session
+Invoke-RestMethod -Uri http://localhost:4000/api/organizations/current/roles -WebSession $session
+
+# Update settings (requires organization.update)
+Invoke-RestMethod -Method Patch -Uri http://localhost:4000/api/organizations/current `
+  -ContentType 'application/json' -Body '{"name":"Northwind People Group"}' -WebSession $session
+
 # Revoke the session
 Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSession $session
 ```
@@ -473,27 +710,47 @@ Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSe
 5. Open DevTools → Application → Cookies. Confirm `peoplecore_session` is `HttpOnly`,
    `SameSite=Lax`, `Path=/`, and absent from `localStorage`/`sessionStorage`.
 6. Visit `/login` while signed in. Confirm you are redirected into the workspace.
-7. Click **Sign out**. Confirm you return to `/login`, `/` redirects back to `/login`, and the
-   cookie is cleared.
-8. Sign in with the same credentials. Confirm success. Try a wrong password and an unknown
-   email; both must show the same generic message.
-9. Attempt registration with the same email or slug; confirm the field-level conflict.
-10. Set `LOGIN_RATE_LIMIT_MAX=2` and restart the API. After two failed logins, the next attempt
+7. Open **Organization**. Confirm the overview shows the slug, member/role/owner counts, and
+   your role's permissions.
+8. Open **Settings**, rename the organization, and save. Confirm the header updates and a
+   success toast appears.
+9. Open **Members**. Confirm the owner membership is listed and search filters by name, email,
+   or role. Open your own membership and confirm removal is disabled.
+10. Open **Roles**. Confirm Owner, Admin, HR Manager, and Employee are marked as system roles.
+    Open Owner and confirm it is read-only.
+11. Create a custom role with a subset of your permissions. Confirm the editor blocks
+    permissions your role does not hold.
+12. Assign the custom role to the owner membership, then remove it again. The last owner must
+    never be demoted or removed; the API returns `LAST_OWNER_PROTECTED` if attempted.
+13. Create a second account and organization in a private window. Sign in as the first owner and
+    attempt to open a member or role identifier from the other organization by URL. Confirm a
+    `404` screen rather than leaked data.
+14. Use the organization switcher on an account with two active memberships. Confirm the active
+    organization changes and organization screens reload in the new tenant.
+15. Sign out. Confirm you return to `/login`, `/` redirects back to `/login`, and the cookie is
+    cleared.
+16. Sign in with the same credentials. Confirm success. Try a wrong password and an unknown
+    email; both must show the same generic message.
+17. Attempt registration with the same email or slug; confirm the field-level conflict.
+18. Set `LOGIN_RATE_LIMIT_MAX=2` and restart the API. After two failed logins, the next attempt
     must return `429` with `Retry-After`. Restore the setting afterward.
-11. In production (`NODE_ENV=production`, HTTPS), confirm the cookie has the `Secure` attribute.
+19. In production (`NODE_ENV=production`, HTTPS), confirm the cookie has the `Secure` attribute.
 
-## Phase 2 boundaries
+## Phase 3 boundaries
 
 Out of scope by design:
 
-- Full RBAC enforcement, permission checks, and role administration.
-- Invitations, employee records, attendance, leave, payroll, documents, and notifications.
-- Email verification, password reset, MFA, and email delivery.
-- Active-session/device management UI and audit-log export.
+- Employee records and CRUD, attendance, leave, payroll, documents, and notifications.
+- Invitations, invitation acceptance, email verification, and email delivery.
+- Multiple simultaneous roles per membership. Memberships carry one role.
+- Organization creation or deletion from the management UI; onboarding creates the first
+  organization, and role deletion is limited to unused custom roles.
+- Audit-log read/export APIs and retention automation.
+- Password reset, MFA, SSO, and active-session/device management UI.
 - Shared rate-limit storage for multi-instance deployments.
 - Cross-site API deployment without an additional CSRF mechanism.
 
-The placeholder routes and labels make these boundaries explicit rather than simulating
+The placeholder route and labels make these boundaries explicit rather than simulating
 functionality that does not exist.
 
 ## Repository hygiene

@@ -1,6 +1,6 @@
 // PeopleCore data foundation.
-// Phase 2 adds password credentials and database-backed sessions. RBAC
-// enforcement, invitations, and HR workflows remain out of scope.
+// Phase 3 adds organization-scoped RBAC, active organization context, and an
+// append-only audit log. HR workflows remain out of scope.
 
 generator client {
   provider            = "prisma-client"
@@ -32,6 +32,8 @@ model Organization {
 
   memberships Membership[]
   roles       Role[]
+  auditLogs   AuditLog[]
+  activeSessions Session[]
 
   @@map("organizations")
 }
@@ -49,6 +51,7 @@ model User {
 
   memberships Membership[]
   sessions    Session[]
+  auditLogs   AuditLog[]
 
   @@map("users")
 }
@@ -59,6 +62,9 @@ model Session {
   id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId     String    @db.Uuid
   tokenHash  String    @unique @db.VarChar(64)
+  /// The organization currently selected for this session. It is only set
+  /// after an active membership has been verified.
+  activeOrganizationId String? @db.Uuid
   expiresAt  DateTime  @db.Timestamptz(3)
   lastUsedAt DateTime  @default(now()) @db.Timestamptz(3)
   rotatedAt  DateTime  @default(now()) @db.Timestamptz(3)
@@ -68,10 +74,12 @@ model Session {
   createdAt  DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([activeOrganizationId])
   @@map("sessions")
 }
 
@@ -97,7 +105,8 @@ model Membership {
   @@map("memberships")
 }
 
-/// Organization-scoped role definition. Permission enforcement arrives with RBAC.
+/// Organization-scoped role definition. System roles are seeded for every
+/// organization and are immutable through the API; custom roles are editable.
 model Role {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   organizationId String   @db.Uuid
@@ -108,10 +117,62 @@ model Role {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships  Membership[]
+  permissions  RolePermission[]
 
   @@unique([organizationId, key])
   @@index([organizationId])
   @@map("roles")
+}
+
+/// The system-defined permission catalog. Permissions are global definitions,
+/// not organization-owned records.
+model Permission {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  key         String   @unique @db.VarChar(64)
+  module      String   @db.VarChar(40)
+  description String   @db.VarChar(300)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  roles RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+/// Grants one system permission to one organization-scoped role.
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+/// Append-only record of sensitive organization operations. The API exposes no
+/// update or delete paths for audit entries.
+model AuditLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  actorUserId    String?  @db.Uuid
+  action         String   @db.VarChar(80)
+  targetType     String   @db.VarChar(40)
+  targetId       String?  @db.VarChar(64)
+  /// Safe operation metadata only: no passwords, tokens, or secrets.
+  metadata       Json?    @db.JsonB
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId])
+  @@map("audit_logs")
 }

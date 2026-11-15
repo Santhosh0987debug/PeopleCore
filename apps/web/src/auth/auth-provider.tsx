@@ -1,7 +1,25 @@
 import type { LoginInput, RegisterInput } from '@peoplecore/shared';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { fetchCurrentSession, loginAccount, logoutAccount, registerAccount } from '../lib/auth-api';
+import {
+  fetchCurrentSession,
+  loginAccount,
+  logoutAccount,
+  registerAccount,
+  switchActiveOrganization,
+} from '../lib/auth-api';
 import { AuthContext, type AuthContextValue, type AuthStatus } from './auth-context';
+
+function activeMembershipFor(session: AuthContextValue['session']) {
+  if (!session) {
+    return null;
+  }
+
+  return (
+    session.memberships.find(
+      (membership) => membership.organization.id === session.activeOrganizationId,
+    ) ?? null
+  );
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
@@ -64,20 +82,55 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const switchOrganization = useCallback(async (organizationId: string) => {
+    const nextSession = await switchActiveOrganization(organizationId);
+    setSession(nextSession);
+    setStatus('authenticated');
+  }, []);
+
+  const refreshSession = useCallback(async () => {
+    try {
+      const nextSession = await fetchCurrentSession();
+      setSession(nextSession);
+      setStatus('authenticated');
+    } catch (error) {
+      // A deleted membership can leave the session with no tenant context, but
+      // only an authentication failure should end the local session.
+      const statusCode =
+        typeof error === 'object' && error !== null && 'status' in error
+          ? (error as { status?: unknown }).status
+          : undefined;
+
+      if (statusCode === 401) {
+        setSession(null);
+        setStatus('unauthenticated');
+      }
+
+      throw error;
+    }
+  }, []);
+
   const value = useMemo<AuthContextValue>(() => {
     const memberships = session?.memberships ?? [];
+    const activeMembership = activeMembershipFor(session);
+    const permissions = activeMembership?.role?.permissions ?? [];
 
     return {
       status,
       session,
       user: session?.user ?? null,
       memberships,
-      activeMembership: memberships[0] ?? null,
+      activeMembership,
+      organization: activeMembership?.organization ?? null,
+      permissions,
+      hasPermission: (permission) => permissions.includes(permission),
       login,
       register,
       logout,
+      switchOrganization,
+      refreshSession,
     };
-  }, [login, logout, register, session, status]);
+  }, [login, logout, refreshSession, register, session, status, switchOrganization]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

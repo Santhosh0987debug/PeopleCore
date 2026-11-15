@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { emailSchema, isoDateTimeSchema, roleKeySchema, slugSchema, uuidSchema } from './common.js';
 import { membershipStatusSchema } from './entities.js';
+import { permissionKeySchema } from './permissions.js';
 
 /**
  * Safe, client-facing projections of authenticated data. These schemas never
@@ -28,6 +29,12 @@ export const authRoleSummarySchema = z.object({
   id: uuidSchema,
   key: roleKeySchema,
   name: z.string().min(1).max(120),
+  /**
+   * Permissions granted by the role, included so the interface can tailor
+   * navigation and actions without an extra round trip. The API independently
+   * enforces every permission.
+   */
+  permissions: z.array(permissionKeySchema).default([]),
 });
 
 export type AuthRoleSummary = z.infer<typeof authRoleSummarySchema>;

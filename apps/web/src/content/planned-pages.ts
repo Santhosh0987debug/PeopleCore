@@ -15,9 +15,9 @@ export const peoplePageContent: PlannedPageContent = {
   eyebrow: 'People directory',
   title: 'People, in full context.',
   description:
-    'The shell for your people directory is ready. Profiles, invitations, and employment workflows are intentionally deferred until a later implementation phase.',
+    'Organization members and their roles are managed today under Organization. Employee profiles, invitations, and employment workflows remain deliberately deferred.',
   schemaNote:
-    'Built on User and Membership, with organization-scoped status and optional role assignment.',
+    'Built on User and Membership, with organization-scoped status and role assignment already enforced.',
   planned: [
     {
       title: 'Employee profiles',
@@ -29,30 +29,7 @@ export const peoplePageContent: PlannedPageContent = {
     },
     {
       title: 'Tenant-scoped directory',
-      detail: 'Views that always respect the active organization boundary.',
-    },
-  ],
-};
-
-export const organizationPageContent: PlannedPageContent = {
-  eyebrow: 'Organization',
-  title: 'The shape of your organization.',
-  description:
-    'Organization settings, membership administration, and role definitions will live here once the foundation is extended into working tenant management.',
-  schemaNote:
-    'Organization, Membership, and Role establish the tenant boundary without enforcing permissions yet.',
-  planned: [
-    {
-      title: 'Workspace identity',
-      detail: 'Organization profile, slug, and local workspace settings.',
-    },
-    {
-      title: 'Membership administration',
-      detail: 'Assign people and roles inside a single organization.',
-    },
-    {
-      title: 'Role definitions',
-      detail: 'Organization-scoped roles; permission checks remain future work.',
+      detail: 'Employee views that always respect the active organization boundary.',
     },
   ],
 };

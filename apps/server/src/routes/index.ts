@@ -4,6 +4,7 @@ import { createHealthRouter, type HealthRouterOptions } from './health.js';
 
 export interface ApiRouterOptions extends HealthRouterOptions {
   auth: AuthRouterOptions;
+  organizations: Router;
 }
 
 export function createApiRouter(options: ApiRouterOptions): Router {
@@ -16,6 +17,7 @@ export function createApiRouter(options: ApiRouterOptions): Router {
 
   router.use(createHealthRouter(options));
   router.use('/auth', createAuthRouter(options.auth));
+  router.use('/organizations', options.organizations);
 
   return router;
 }

@@ -1,8 +1,10 @@
 import type {
   AuthMembership,
+  AuthOrganizationSummary,
   AuthSessionData,
   AuthUser,
   LoginInput,
+  PermissionKey,
   RegisterInput,
 } from '@peoplecore/shared';
 import { createContext, useContext } from 'react';
@@ -15,9 +17,14 @@ export interface AuthContextValue {
   user: AuthUser | null;
   memberships: AuthMembership[];
   activeMembership: AuthMembership | null;
+  organization: AuthOrganizationSummary | null;
+  permissions: PermissionKey[];
+  hasPermission: (permission: PermissionKey) => boolean;
   login: (input: LoginInput) => Promise<void>;
   register: (input: RegisterInput) => Promise<void>;
   logout: () => Promise<void>;
+  switchOrganization: (organizationId: string) => Promise<void>;
+  refreshSession: () => Promise<void>;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);

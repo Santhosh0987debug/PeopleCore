@@ -1,5 +1,5 @@
 import cors from 'cors';
-import express, { type Express } from 'express';
+import express, { type Express, type Router } from 'express';
 import helmet from 'helmet';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Logger } from 'pino';
@@ -17,6 +17,7 @@ export interface CreateAppOptions {
   readinessTimeoutMs: number;
   serviceVersion: string;
   auth: AuthRouterOptions;
+  organizations: Router;
   trustProxy?: boolean;
 }
 

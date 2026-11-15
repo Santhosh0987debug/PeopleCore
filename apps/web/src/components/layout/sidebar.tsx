@@ -3,7 +3,7 @@ import { useAuth } from '../../auth/auth-context';
 import { BrandMark } from '../brand-mark';
 import { Icon } from '../icons';
 import { cn } from '../../lib/cn';
-import { primaryNavigation, systemNavigation } from '../../lib/navigation';
+import { primaryNavigation, systemNavigation, visibleNavigation } from '../../lib/navigation';
 
 interface SidebarProps {
   open: boolean;
@@ -44,7 +44,7 @@ function NavigationLink({
           <span>{item.label}</span>
           {item.phase ? (
             <span className="ml-auto border border-bone-50/10 px-1.5 py-0.5 font-mono text-[7px] uppercase tracking-[0.12em] text-bone-400">
-              2
+              {item.phase.replace('Phase ', '')}
             </span>
           ) : null}
         </>
@@ -60,6 +60,9 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
   const userInitials = user
     ? `${user.firstName.charAt(0)}${user.lastName.charAt(0)}`.toUpperCase()
     : 'PC';
+  const granted = activeMembership?.role?.permissions ?? [];
+  const visiblePrimary = visibleNavigation(primaryNavigation, granted);
+  const visibleSystem = visibleNavigation(systemNavigation, granted);
 
   return (
     <aside
@@ -119,7 +122,7 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
       <nav aria-label="Primary navigation" className="mt-8">
         <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-bone-400">Navigate</p>
         <ul className="mt-3 space-y-0.5">
-          {primaryNavigation.map((item) => (
+          {visiblePrimary.map((item) => (
             <li key={item.to}>
               <NavigationLink item={item} onNavigate={onNavigate} />
             </li>
@@ -130,7 +133,7 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
       <nav aria-label="System navigation" className="mt-7">
         <p className="font-mono text-[8px] uppercase tracking-[0.2em] text-bone-400">System</p>
         <ul className="mt-3 space-y-0.5">
-          {systemNavigation.map((item) => (
+          {visibleSystem.map((item) => (
             <li key={item.to}>
               <NavigationLink item={item} onNavigate={onNavigate} />
             </li>
@@ -154,12 +157,12 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
             </div>
           ) : null}
           <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Phase 2 · Authentication</span>
+            <span>Phase 3 · Access control</span>
             <span>v0.1.0</span>
           </div>
           <p className="mt-3 text-[10px] leading-5 text-bone-400">
-            Server-held sessions are live. Permissions, invitations, and employee workflows arrive
-            in later phases.
+            Organization roles and tenant-scoped permissions are live. Employee workflows arrive in
+            later phases.
           </p>
           <div className="mt-4 flex items-center gap-2">
             <span className="h-px flex-1 bg-bone-50/10" />

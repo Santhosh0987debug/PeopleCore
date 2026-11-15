@@ -1,6 +1,7 @@
 import {
   API_ERROR_CODES,
   loginInputSchema,
+  organizationSwitchInputSchema,
   registerInputSchema,
   type LogoutData,
 } from '@peoplecore/shared';
@@ -13,6 +14,7 @@ import {
   truncateUserAgent,
 } from '../auth/tokens.js';
 import type { AuthService, RequestMetadata, SessionService } from '../auth/types.js';
+import { ApiError } from '../http/api-error.js';
 import { sendFailure, sendSuccess } from '../http/respond.js';
 import {
   createLoginRateLimiter,
@@ -94,6 +96,34 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
     }
 
     sendSuccess(request, response, request.auth.data);
+  });
+
+  /**
+   * Switch the active organization for the current session. Membership is
+   * verified server-side; an organization the caller does not belong to is
+   * indistinguishable from one that does not exist.
+   */
+  router.post('/organization', requireAuth, async (request, response) => {
+    if (!request.auth) {
+      throw new ApiError(
+        401,
+        API_ERROR_CODES.UNAUTHENTICATED,
+        'Authentication is required to access this resource.',
+      );
+    }
+
+    const input = organizationSwitchInputSchema.parse(request.body);
+    const data = await options.sessionService.setActiveOrganization(
+      request.auth.sessionId,
+      request.auth.data.user.id,
+      input.organizationId,
+    );
+
+    if (!data) {
+      throw new ApiError(404, API_ERROR_CODES.NOT_FOUND, 'Organization was not found.');
+    }
+
+    sendSuccess(request, response, data);
   });
 
   return router;

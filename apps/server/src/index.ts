@@ -5,8 +5,10 @@ import { parseEnvironment } from './config/env.js';
 import { loadEnvironment } from './config/load-env.js';
 import { createDatabase } from './db/database.js';
 import { createLogger } from './lib/logger.js';
+import { seedRbac } from './rbac/seed.js';
+import { createOrganizationRouter } from './routes/organizations.js';
 
-export function startServer(): void {
+export async function startServer(): Promise<void> {
   loadEnvironment();
 
   const config = parseEnvironment();
@@ -16,10 +18,20 @@ export function startServer(): void {
     poolMax: config.databasePoolMax,
   });
 
+  const seed = await seedRbac(database.client);
+  logger.info(seed, 'Permission catalog and default organization roles ensured');
+
   const auth = createAuthModule({
     client: database.client,
     sessionTtlMs: config.sessionTtlMs,
     sessionRotationMs: config.sessionRotationMs,
+  });
+
+  const secureCookies = config.nodeEnv === 'production';
+  const organizations = createOrganizationRouter({
+    client: database.client,
+    sessionService: auth.sessionService,
+    secureCookies,
   });
 
   const app = createApp({
@@ -32,12 +44,13 @@ export function startServer(): void {
     auth: {
       authService: auth.authService,
       sessionService: auth.sessionService,
-      secureCookies: config.nodeEnv === 'production',
+      secureCookies,
       loginRateLimit: {
         windowMs: config.loginRateLimitWindowMs,
         max: config.loginRateLimitMax,
       },
     },
+    organizations,
   });
 
   const server = app.listen(config.port, config.host, () => {
@@ -103,7 +116,7 @@ export function startServer(): void {
 }
 
 try {
-  startServer();
+  await startServer();
 } catch (error) {
   const fallbackLogger = pino({ level: 'error' });
   fallbackLogger.fatal({ err: error }, 'Failed to start PeopleCore API');

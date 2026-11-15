@@ -2,7 +2,7 @@
   "name": "peoplecore",
   "version": "0.1.0",
   "private": true,
-  "description": "PeopleCore - a multi-tenant HRMS platform. Phase 2 authentication.",
+  "description": "PeopleCore - a multi-tenant HRMS platform. Phase 3 organization management and RBAC.",
   "type": "module",
   "workspaces": [
     "apps/*",

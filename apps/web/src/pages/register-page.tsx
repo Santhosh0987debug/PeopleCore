@@ -117,7 +117,7 @@ export function RegisterPage() {
         </h1>
         <p className="mt-4 max-w-sm text-[12px] leading-6 text-ink-600">
           One account, one workspace, and an owner membership from the first moment. You can add the
-          rest of your team in a later phase.
+          rest of your team when invitations arrive in a later phase.
         </p>
       </header>
 

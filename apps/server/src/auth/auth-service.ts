@@ -1,11 +1,16 @@
 import {
   API_ERROR_CODES,
+  OWNER_ROLE_KEY,
+  PERMISSION_KEYS,
   type AuthSessionData,
   type LoginInput,
+  type PermissionKey,
   type RegisterInput,
 } from '@peoplecore/shared';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { ApiError } from '../http/api-error.js';
+import { uniqueConstraintTarget } from '../lib/prisma-errors.js';
+import { seedDefaultRolesForOrganization, ensurePermissionCatalog } from '../rbac/seed.js';
 import type { PasswordHasher } from './password.js';
 import { verifyDummyPassword } from './password.js';
 import {
@@ -21,24 +26,6 @@ const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password.';
 
 function invalidCredentials(): never {
   throw new ApiError(401, API_ERROR_CODES.INVALID_CREDENTIALS, INVALID_CREDENTIALS_MESSAGE);
-}
-
-function uniqueConstraintTarget(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) {
-    return null;
-  }
-
-  const candidate = error as { code?: unknown; meta?: { target?: unknown } };
-  if (candidate.code !== 'P2002') {
-    return null;
-  }
-
-  const target = candidate.meta?.target;
-  if (Array.isArray(target)) {
-    return target.join(',');
-  }
-
-  return typeof target === 'string' ? target : '';
 }
 
 function throwIfRegistrationConflict(error: unknown): void {
@@ -69,7 +56,7 @@ function throwIfRegistrationConflict(error: unknown): void {
 function buildRegistrationData(
   user: { id: string; email: string; firstName: string; lastName: string; createdAt: Date },
   organization: { id: string; name: string; slug: string },
-  role: { id: string; key: string; name: string },
+  role: { id: string; key: string; name: string; permissions: readonly PermissionKey[] },
   membership: { id: string; status: 'ACTIVE'; joinedAt: Date },
 ): AuthSessionData {
   return {
@@ -89,6 +76,7 @@ function buildRegistrationData(
           id: role.id,
           key: role.key,
           name: role.name,
+          permissions: [...role.permissions],
         },
         organization: {
           id: organization.id,
@@ -141,8 +129,10 @@ export function createAuthService({
       }
 
       // Hashing is deliberately outside the transaction so the connection is
-      // not held during the expensive key derivation.
+      // not held during the expensive key derivation. The permission catalog
+      // is also ensured outside the registration transaction.
       const passwordHash = await passwordHasher.hash(input.password);
+      const permissionIds = await ensurePermissionCatalog(client);
       const token = generateSessionToken();
       const tokenHash = hashSessionToken(token);
       const currentTime = now();
@@ -178,21 +168,16 @@ export function createAuthService({
             },
           });
 
-          const role = await transaction.role.create({
-            data: {
-              organizationId: organization.id,
-              key: 'owner',
-              name: 'Owner',
-              description:
-                'Full access to the organization. Permission enforcement arrives with RBAC.',
-              isSystem: true,
-            },
-            select: {
-              id: true,
-              key: true,
-              name: true,
-            },
-          });
+          const roles = await seedDefaultRolesForOrganization(
+            transaction,
+            organization.id,
+            permissionIds,
+          );
+          const role = roles.find((entry) => entry.key === OWNER_ROLE_KEY);
+
+          if (!role) {
+            throw new Error('The default Owner role was not created.');
+          }
 
           const membership = await transaction.membership.create({
             data: {
@@ -212,6 +197,7 @@ export function createAuthService({
           await createSessionRecord(transaction, {
             userId: user.id,
             tokenHash,
+            activeOrganizationId: organization.id,
             expiresAt,
             metadata,
             now: currentTime,
@@ -224,11 +210,19 @@ export function createAuthService({
           token,
           expiresAt,
           maxAgeMs: sessionTtlMs,
-          data: buildRegistrationData(created.user, created.organization, created.role, {
-            id: created.membership.id,
-            status: 'ACTIVE',
-            joinedAt: created.membership.joinedAt ?? currentTime,
-          }),
+          data: buildRegistrationData(
+            created.user,
+            created.organization,
+            {
+              ...created.role,
+              permissions: PERMISSION_KEYS,
+            },
+            {
+              id: created.membership.id,
+              status: 'ACTIVE',
+              joinedAt: created.membership.joinedAt ?? currentTime,
+            },
+          ),
         };
       } catch (error) {
         throwIfRegistrationConflict(error);
@@ -256,6 +250,7 @@ export function createAuthService({
       const token = generateSessionToken();
       const tokenHash = hashSessionToken(token);
       const expiresAt = new Date(currentTime.getTime() + sessionTtlMs);
+      const activeOrganizationId = user.memberships[0]?.organization.id ?? null;
 
       // Opportunistic cleanup keeps expired rows from accumulating. Revoked
       // and live sessions are untouched.
@@ -269,6 +264,7 @@ export function createAuthService({
       await createSessionRecord(client, {
         userId: user.id,
         tokenHash,
+        activeOrganizationId,
         expiresAt,
         metadata,
         now: currentTime,
@@ -278,7 +274,7 @@ export function createAuthService({
         token,
         expiresAt,
         maxAgeMs: sessionTtlMs,
-        data: toAuthSessionData(user),
+        data: toAuthSessionData(user, activeOrganizationId),
       };
     },
 

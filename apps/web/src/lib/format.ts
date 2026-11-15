@@ -43,3 +43,17 @@ export function formatRelativeTime(date: Date, now = new Date()): string {
   const days = Math.floor(hours / 24);
   return `${days}d ago`;
 }
+
+export function formatDate(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+
+  if (Number.isNaN(date.getTime())) {
+    return 'Unknown date';
+  }
+
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+  }).format(date);
+}

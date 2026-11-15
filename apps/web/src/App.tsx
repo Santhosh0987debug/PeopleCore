@@ -3,9 +3,19 @@ import { AuthProvider } from './auth/auth-provider';
 import { PublicOnlyRoute, RequireAuth } from './auth/auth-routes';
 import { AppErrorBoundary } from './components/app-error-boundary';
 import { AppShell } from './components/layout/app-shell';
-import { organizationPageContent, peoplePageContent } from './content/planned-pages';
+import { PermissionGate } from './components/organization/permission-gate';
+import { ToastProvider } from './components/ui/toast';
+import { peoplePageContent } from './content/planned-pages';
 import { DesignSystemPage } from './pages/design-system-page';
 import { LoginPage } from './pages/login-page';
+import { MemberDetailPage } from './pages/organization/member-detail-page';
+import { MembersPage } from './pages/organization/members-page';
+import { OrganizationLayout } from './pages/organization/organization-layout';
+import { OrganizationOverviewPage } from './pages/organization/organization-overview-page';
+import { OrganizationSettingsPage } from './pages/organization/organization-settings-page';
+import { RoleCreatePage } from './pages/organization/role-create-page';
+import { RoleDetailPage } from './pages/organization/role-detail-page';
+import { RolesPage } from './pages/organization/roles-page';
 import { NotFoundPage } from './pages/not-found-page';
 import { OverviewPage } from './pages/overview-page';
 import { PlaceholderPage } from './pages/placeholder-page';
@@ -14,29 +24,73 @@ import { RegisterPage } from './pages/register-page';
 export function App() {
   return (
     <AppErrorBoundary>
-      <AuthProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route element={<PublicOnlyRoute />}>
-              <Route path="login" element={<LoginPage />} />
-              <Route path="register" element={<RegisterPage />} />
-            </Route>
-
-            <Route element={<RequireAuth />}>
-              <Route element={<AppShell />}>
-                <Route index element={<OverviewPage />} />
-                <Route path="people" element={<PlaceholderPage content={peoplePageContent} />} />
-                <Route
-                  path="organization"
-                  element={<PlaceholderPage content={organizationPageContent} />}
-                />
-                <Route path="design" element={<DesignSystemPage />} />
-                <Route path="*" element={<NotFoundPage />} />
+      <ToastProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route element={<PublicOnlyRoute />}>
+                <Route path="login" element={<LoginPage />} />
+                <Route path="register" element={<RegisterPage />} />
               </Route>
-            </Route>
-          </Routes>
-        </BrowserRouter>
-      </AuthProvider>
+
+              <Route element={<RequireAuth />}>
+                <Route element={<AppShell />}>
+                  <Route index element={<OverviewPage />} />
+                  <Route path="people" element={<PlaceholderPage content={peoplePageContent} />} />
+
+                  <Route path="organization" element={<OrganizationLayout />}>
+                    <Route index element={<OrganizationOverviewPage />} />
+                    <Route path="settings" element={<OrganizationSettingsPage />} />
+                    <Route
+                      path="members"
+                      element={
+                        <PermissionGate permission="members.view">
+                          <MembersPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="members/:membershipId"
+                      element={
+                        <PermissionGate permission="members.view">
+                          <MemberDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="roles"
+                      element={
+                        <PermissionGate permission="roles.view">
+                          <RolesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="roles/new"
+                      element={
+                        <PermissionGate permission="roles.manage">
+                          <RoleCreatePage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="roles/:roleId"
+                      element={
+                        <PermissionGate permission="roles.view">
+                          <RoleDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                  </Route>
+
+                  <Route path="design" element={<DesignSystemPage />} />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Route>
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ToastProvider>
     </AppErrorBoundary>
   );
 }

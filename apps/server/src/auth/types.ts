@@ -28,4 +28,9 @@ export interface AuthenticatedSession {
 
 export interface SessionService {
   authenticate: (token: string) => Promise<AuthenticatedSession | null>;
+  setActiveOrganization: (
+    sessionId: string,
+    userId: string,
+    organizationId: string,
+  ) => Promise<AuthSessionData | null>;
 }

@@ -7,6 +7,7 @@ import {
   type RegisterInput,
 } from '@peoplecore/shared';
 import { verify } from '@node-rs/argon2';
+import { Router } from 'express';
 import { pino } from 'pino';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -80,6 +81,7 @@ function buildApp(overrides: BuildAppOptions = {}) {
     readinessTimeoutMs: 200,
     serviceVersion: '0.1.0-test',
     auth,
+    organizations: Router(),
   });
 }
 

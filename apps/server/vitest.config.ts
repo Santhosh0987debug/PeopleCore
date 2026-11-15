@@ -5,5 +5,8 @@ export default defineConfig({
     environment: 'node',
     include: ['test/**/*.test.ts'],
     restoreMocks: true,
+    // The API suites share one PostgreSQL database and reset tenant tables
+    // between cases, so files must not run concurrently.
+    fileParallelism: false,
   },
 });
