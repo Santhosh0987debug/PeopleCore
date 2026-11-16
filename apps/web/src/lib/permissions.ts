@@ -10,6 +10,8 @@ export const PERMISSION_MODULE_LABELS: Record<PermissionModule, string> = {
   members: 'Members',
   roles: 'Roles & permissions',
   employees: 'Employees',
+  departments: 'Departments',
+  job_titles: 'Job titles',
   attendance: 'Attendance',
   leave: 'Leave',
   payroll: 'Payroll',

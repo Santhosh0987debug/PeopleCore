@@ -62,7 +62,7 @@ export function AppShell() {
 
         <footer className="border-t border-ink-900/10 px-4 py-5 sm:px-6 lg:px-10">
           <div className="mx-auto flex w-full max-w-[1280px] flex-col gap-2 font-mono text-[8px] uppercase tracking-[0.14em] text-ink-500 sm:flex-row sm:items-center sm:justify-between">
-            <span>PeopleCore · Phase 3 access control</span>
+            <span>PeopleCore · Phase 4 people directory</span>
             <span>React 19 · Express 5 · PostgreSQL 17</span>
           </div>
         </footer>

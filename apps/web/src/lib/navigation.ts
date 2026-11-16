@@ -22,7 +22,6 @@ export const primaryNavigation: NavigationItem[] = [
     label: 'People',
     to: '/people',
     icon: 'people',
-    phase: 'Phase 4',
     permission: 'employees.view',
   },
 ];

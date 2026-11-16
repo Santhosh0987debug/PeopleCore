@@ -1,6 +1,7 @@
 // PeopleCore data foundation.
 // Phase 3 adds organization-scoped RBAC, active organization context, and an
-// append-only audit log. HR workflows remain out of scope.
+// append-only audit log. Phase 4 adds the employee directory, departments,
+// job titles, and employee lifecycle records.
 
 generator client {
   provider            = "prisma-client"
@@ -22,6 +23,23 @@ enum MembershipStatus {
   @@map("membership_status")
 }
 
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERN
+
+  @@map("employment_type")
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+
+  @@map("employment_status")
+}
+
 /// The tenant boundary. Organization-owned data is scoped by organizationId.
 model Organization {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -34,6 +52,10 @@ model Organization {
   roles       Role[]
   auditLogs   AuditLog[]
   activeSessions Session[]
+  departments Department[]
+  jobTitles   JobTitle[]
+  employees   Employee[]
+  employeeNumberCounter EmployeeNumberCounter?
 
   @@map("organizations")
 }
@@ -52,6 +74,9 @@ model User {
   memberships Membership[]
   sessions    Session[]
   auditLogs   AuditLog[]
+  linkedEmployees Employee[] @relation("EmployeeUser")
+  createdEmployees Employee[] @relation("EmployeeCreatedBy")
+  updatedEmployees Employee[] @relation("EmployeeUpdatedBy")
 
   @@map("users")
 }
@@ -175,4 +200,116 @@ model AuditLog {
   @@index([organizationId, createdAt])
   @@index([actorUserId])
   @@map("audit_logs")
+}
+
+/// An organization-scoped department. Departments are deactivated, never
+/// deleted, so historical employee records keep their structural context.
+model Department {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String   @db.VarChar(120)
+  code           String   @db.VarChar(24)
+  description    String?  @db.VarChar(500)
+  /// Optional department head. Cleared when the linked employee is terminated.
+  headEmployeeId String?  @db.Uuid
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  headEmployee Employee?    @relation("DepartmentHead", fields: [headEmployeeId], references: [id], onDelete: SetNull)
+  employees    Employee[]
+  jobTitles    JobTitle[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@index([headEmployeeId])
+  @@map("departments")
+}
+
+/// An organization-scoped job title. A title may be linked to a department or
+/// remain organization-wide. Titles are deactivated, never deleted.
+model JobTitle {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  title          String   @db.VarChar(120)
+  code           String   @db.VarChar(24)
+  description    String?  @db.VarChar(500)
+  departmentId   String?  @db.Uuid
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  employees    Employee[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@index([departmentId])
+  @@map("job_titles")
+}
+
+/// A person employed by one organization. Employees are separate from User
+/// identities: a login is optional and only ever linked through an active
+/// membership in the same organization.
+model Employee {
+  id                String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String           @db.Uuid
+  employeeNumber    String           @db.VarChar(24)
+  firstName         String           @db.VarChar(100)
+  lastName          String           @db.VarChar(100)
+  /// Normalized to lower case by the API before persistence.
+  workEmail         String           @db.VarChar(320)
+  phone             String?          @db.VarChar(32)
+  profileImageUrl   String?          @db.VarChar(500)
+  departmentId      String           @db.Uuid
+  jobTitleId        String           @db.Uuid
+  managerId         String?          @db.Uuid
+  employmentType    EmploymentType
+  status            EmploymentStatus @default(ACTIVE)
+  joiningDate       DateTime         @db.Date
+  employmentEndDate DateTime?        @db.Date
+  workLocation      String           @db.VarChar(160)
+  /// Optional login identity. The API requires an active membership in this
+  /// organization before a link can be created or changed.
+  userId            String?          @db.Uuid
+  createdById       String?          @db.Uuid
+  updatedById       String?          @db.Uuid
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobTitle     JobTitle     @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  manager      Employee?    @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: Restrict)
+  reports      Employee[]   @relation("EmployeeManager")
+  user         User?        @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy    User?        @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?        @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  headedDepartments Department[] @relation("DepartmentHead")
+
+  @@unique([organizationId, employeeNumber])
+  @@unique([organizationId, workEmail])
+  @@unique([organizationId, userId])
+  @@index([organizationId, status])
+  @@index([organizationId, departmentId])
+  @@index([organizationId, jobTitleId])
+  @@index([organizationId, managerId])
+  @@index([userId])
+  @@index([organizationId, lastName, firstName])
+  @@map("employees")
+}
+
+/// Monotonic per-organization counter used to generate employee numbers without
+/// a read-modify-write race. The API increments it with one atomic upsert inside
+/// the employee creation transaction.
+model EmployeeNumberCounter {
+  organizationId String   @id @db.Uuid
+  lastNumber     Int      @default(0)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("employee_number_counters")
 }

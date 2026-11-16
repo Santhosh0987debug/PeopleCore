@@ -157,12 +157,12 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
             </div>
           ) : null}
           <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Phase 3 · Access control</span>
+            <span>Phase 4 · People directory</span>
             <span>v0.1.0</span>
           </div>
           <p className="mt-3 text-[10px] leading-5 text-bone-400">
-            Organization roles and tenant-scoped permissions are live. Employee workflows arrive in
-            later phases.
+            Employee records, reporting lines, departments, and job titles are live and stay scoped
+            to the active organization.
           </p>
           <div className="mt-4 flex items-center gap-2">
             <span className="h-px flex-1 bg-bone-50/10" />

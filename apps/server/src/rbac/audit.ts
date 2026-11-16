@@ -8,15 +8,28 @@ export const AUDIT_ACTIONS = {
   ROLE_CREATED: 'ROLE_CREATED',
   ROLE_UPDATED: 'ROLE_UPDATED',
   ROLE_DELETED: 'ROLE_DELETED',
+  EMPLOYEE_CREATED: 'EMPLOYEE_CREATED',
+  EMPLOYEE_UPDATED: 'EMPLOYEE_UPDATED',
+  EMPLOYEE_TERMINATED: 'EMPLOYEE_TERMINATED',
+  EMPLOYEE_RESTORED: 'EMPLOYEE_RESTORED',
+  DEPARTMENT_CREATED: 'DEPARTMENT_CREATED',
+  DEPARTMENT_UPDATED: 'DEPARTMENT_UPDATED',
+  DEPARTMENT_STATUS_CHANGED: 'DEPARTMENT_STATUS_CHANGED',
+  JOB_TITLE_CREATED: 'JOB_TITLE_CREATED',
+  JOB_TITLE_UPDATED: 'JOB_TITLE_UPDATED',
+  JOB_TITLE_STATUS_CHANGED: 'JOB_TITLE_STATUS_CHANGED',
 } as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
+
+export type AuditTargetType =
+  'organization' | 'membership' | 'role' | 'employee' | 'department' | 'job_title';
 
 export interface AuditEvent {
   organizationId: string;
   actorUserId: string;
   action: AuditAction;
-  targetType: 'organization' | 'membership' | 'role';
+  targetType: AuditTargetType;
   targetId?: string | null;
   metadata?: Prisma.InputJsonValue;
 }

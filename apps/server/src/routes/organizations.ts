@@ -17,6 +17,7 @@ import {
 } from '../middleware/require-organization.js';
 import { createOrganizationService } from '../rbac/organization-service.js';
 import type { SessionService } from '../auth/types.js';
+import { createStaffingRouter } from './staffing.js';
 
 export interface OrganizationRouterOptions {
   client: PrismaClient;
@@ -56,6 +57,7 @@ export function createOrganizationRouter({
 
   router.use(requireAuth);
   router.use('/current', requireOrganization);
+  router.use('/current', createStaffingRouter({ client }));
 
   router.get('/current', requirePermission('organization.view'), async (request, response) => {
     const access = requireOrganizationContext(request);

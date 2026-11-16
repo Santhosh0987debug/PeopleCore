@@ -2,12 +2,14 @@
 
 A production-oriented, multi-tenant HRMS platform built as an npm-workspaces monorepo.
 
-**Status: Phase 3 — Organization Management & Role-Based Access Control.** Phase 1 established
-the application shell, contracts, data model, tooling, and design language. Phase 2 added
-secure accounts, organization onboarding, database-backed sessions, and authenticated routes.
-Phase 3 adds a system permission catalog, organization-scoped roles, member and role
-administration, tenant switching, and an append-only audit log. Employee records, invitations,
-attendance, leave, payroll, and self-service workflows remain intentionally out of scope.
+**Status: Phase 4 — Employee Management & Employee Directory.** Phase 1 established the
+application shell, contracts, data model, tooling, and design language. Phase 2 added secure
+accounts, organization onboarding, database-backed sessions, and authenticated routes. Phase 3
+added a system permission catalog, organization-scoped roles, member and role administration,
+tenant switching, and an append-only audit log. Phase 4 adds employee records, the employee
+directory and profiles, department and job-title management, reporting lines, and the soft
+termination/restore lifecycle. Attendance, leave, payroll, invitations, documents, performance,
+recruitment, and self-service workflows remain intentionally out of scope.
 
 ---
 
@@ -25,22 +27,34 @@ attendance, leave, payroll, and self-service workflows remain intentionally out 
 - Login rate limiting, generic credential failures, centralized errors, and no sensitive
   credential or session data in API responses or request logs.
 - A Prisma 7 schema and committed PostgreSQL migrations for organizations, users, credentials,
-  memberships, roles, permissions, role grants, sessions, and audit events.
-- System-defined permission catalog covering organization, member, role, employee, attendance,
-  leave, payroll, and reporting modules.
+  memberships, roles, permissions, role grants, sessions, departments, job titles, employees,
+  employee numbering, and audit events.
+- System-defined permission catalog covering organization, member, role, employee, department,
+  job-title, attendance, leave, payroll, and reporting modules.
 - Organization-scoped roles with an immutable system baseline (Owner, Admin, HR Manager,
   Employee) plus editable custom roles.
 - Tenant-scoped organization settings, member directory and detail, role assignment, member
   removal, role management, and a permission editor.
+- Tenant-scoped employee records with server-generated `EMP-0001` numbers, required department
+  and job title, optional reporting manager and login link, employment type/status, joining and
+  end dates, work location, and created-by/updated-by attribution.
+- Employee directory with tenant-scoped search, structural and lifecycle filters, stable sorting,
+  and pagination.
+- Department and job-title directories with create, update, activate, and deactivate operations.
+  Deactivation is blocked while non-terminated employees reference the record; history is
+  preserved rather than deleted.
+- A soft termination lifecycle: terminated employees remain readable with history intact,
+  become read-only, release any department-head assignment, and can be restored once their
+  department and job title are active again.
 - Server-enforced authorization on every organization endpoint. Non-members receive `403`,
   cross-tenant resource identifiers receive `404`, and actors cannot grant permissions they do
   not hold.
 - Last-owner protection using a transaction with a row lock; concurrent demotions cannot leave
   an organization without an owner.
-- An append-only audit trail for settings changes, member role changes, member removals, and
-  role create/update/delete operations.
+- An append-only audit trail for settings changes, member role changes, member removals, role
+  create/update/delete operations, and all Phase 4 employee, department, and job-title actions.
 - Shared TypeScript types and Zod contracts for auth inputs, organization management payloads,
-  permission keys, and safe response projections.
+  people-domain inputs and responses, permission keys, and safe response projections.
 - ESLint, Prettier, Vitest, Supertest, Docker Compose, and CI.
 
 ## Architecture
@@ -59,20 +73,21 @@ PeopleCore/
 │   │   │   ├── http/           # API errors and response helpers
 │   │   │   ├── lib/            # Logger, timeout, Prisma error helpers
 │   │   │   ├── middleware/     # Request ID, auth, tenant, rate limit, errors, 404
+│   │   │   ├── people/         # Employee, department, and job-title services
 │   │   │   ├── rbac/           # Seed, authorization, organization service, audit
-│   │   │   ├── routes/         # Health, readiness, auth, organization routes
+│   │   │   ├── routes/         # Health, readiness, auth, organization, staffing routes
 │   │   │   ├── app.ts          # Express application factory
 │   │   │   └── index.ts        # Bootstrap + graceful shutdown
-│   │   └── test/               # Health, auth, environment, organization tests
+│   │   └── test/               # Health, auth, environment, organization, employee tests
 │   └── web/                    # React application
 │       ├── public/
 │       └── src/
 │           ├── auth/           # Provider, hooks, guards
-│           ├── components/     # Shell, forms, organization UI, primitives
+│           ├── components/     # Shell, forms, organization and people UI, primitives
 │           ├── content/        # Planned-page content
 │           ├── hooks/          # System status polling
 │           ├── lib/            # API clients, errors, permissions, navigation
-│           └── pages/          # Auth, overview, organization, design, 404
+│           └── pages/          # Auth, overview, organization, people, design, 404
 ├── packages/
 │   └── shared/                 # Contracts, domain types, Zod utilities
 ├── .github/workflows/ci.yml
@@ -238,6 +253,8 @@ through `RolePermission` rows.
 | Members      | `members.view`, `members.manage`                                             |
 | Roles        | `roles.view`, `roles.manage`                                                 |
 | Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete` |
+| Departments  | `departments.manage`                                                         |
+| Job titles   | `job_titles.manage`                                                          |
 | Attendance   | `attendance.view`, `attendance.manage`                                       |
 | Leave        | `leave.view`, `leave.manage`                                                 |
 | Payroll      | `payroll.view`, `payroll.manage`                                             |
@@ -248,12 +265,12 @@ through `RolePermission` rows.
 Every organization receives four immutable system roles. Registration seeds them, and startup
 seeding repairs any organization missing part of the baseline without duplicating grants.
 
-| Role       | Key          | Default permissions                                                                                                        |
-| ---------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| Owner      | `owner`      | Full catalog                                                                                                               |
-| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `reports.view` |
-| HR Manager | `hr_manager` | `organization.view`, `members.view`, and all employee, attendance, leave, and report permissions. Payroll is excluded.     |
-| Employee   | `employee`   | `organization.view`                                                                                                        |
+| Role       | Key          | Default permissions                                                                                                                                                                     |
+| ---------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner      | `owner`      | Full catalog                                                                                                                                                                            |
+| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `reports.view` |
+| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, and all attendance, leave, and report permissions. Payroll is excluded.       |
+| Employee   | `employee`   | `organization.view`                                                                                                                                                                     |
 
 Custom roles are created inside one organization, may use any non-system key, and can be
 renamed, re-permissioned, or deleted when no membership references them. System roles cannot be
@@ -297,6 +314,44 @@ VALIDATION_ERROR` before any query.
 - Domain conflicts return stable codes: `409 ROLE_KEY_IN_USE`, `409 ROLE_IN_USE`, `409
 SYSTEM_ROLE_PROTECTED`, and `409 LAST_OWNER_PROTECTED`.
 
+### Employee management rules
+
+- Every employee belongs to exactly one organization. `(organizationId, employeeNumber)` and
+  `(organizationId, workEmail)` are unique; work email is normalized to lower case. A given login
+  can be linked to at most one employee in an organization.
+- Employee numbers are generated server-side as `EMP-0001` from an atomic per-organization
+  counter inside the creation transaction. The client cannot choose a number. A unique-constraint
+  race surfaces as `409 EMPLOYEE_NUMBER_CONFLICT` and can be retried safely.
+- A department and job title are required on create and update. Both must belong to the active
+  organization and be active. Cross-tenant or unknown identifiers return `404 NOT_FOUND`;
+  inactive structure returns `409 EMPLOYEE_DEPARTMENT_INACTIVE` or `409
+EMPLOYEE_JOB_TITLE_INACTIVE`.
+- The reporting manager must be a non-terminated employee in the same organization. Self-reporting
+  returns `409 EMPLOYEE_SELF_MANAGER`; a cycle in the reporting line returns `409
+EMPLOYEE_MANAGER_CYCLE`; a terminated manager returns `409 EMPLOYEE_MANAGER_INACTIVE`.
+- The optional linked user must hold an active membership in the same organization. Invalid links
+  return `409 EMPLOYEE_USER_INVALID`; an existing link elsewhere yields the same conflict.
+- Joining date is required. An employment end date cannot precede the joining date (`409
+EMPLOYEE_DATE_RANGE_INVALID`). Termination defaults the end date to the current local date.
+- Manager-line and structural writes take a transaction-scoped PostgreSQL advisory lock scoped to
+  the organization. This serializes concurrent restructuring and numbering so cycle and
+  deactivation checks cannot interleave into an invalid state.
+- Termination is soft. It sets `status = TERMINATED`, stores the end date, preserves the record
+  and history, and clears any `headEmployeeId` references to the terminated employee. The employee
+  keeps their reporting-manager reference. Terminated records are read-only: create/update
+  attempts return `409 EMPLOYEE_TERMINATED_READ_ONLY`; repeated termination returns `409
+EMPLOYEE_TERMINATED`.
+- Restore requires a currently terminated employee and an active department and job title. It
+  clears the end date, sets the status to `ACTIVE`, and clears a manager reference if that manager
+  is now terminated. Restoring an active employee returns `409 EMPLOYEE_NOT_TERMINATED`.
+- Departments and job titles are never deleted. Deactivation is blocked while any non-terminated
+  employee references the record (`409 DEPARTMENT_IN_USE` / `409 JOB_TITLE_IN_USE`); terminated
+  historical references remain valid. Reactivation requires no employee changes.
+- Department heads must be non-terminated employees in the same organization. A department may
+  exist with no head.
+- All employee, department, and job-title mutations write their audit event in the same database
+  transaction as the change, so a failed write leaves neither the record nor the audit event.
+
 ### Audit log
 
 `AuditLog` is append-only through the application. It records the actor user, organization,
@@ -309,6 +364,16 @@ session tokens, or password material are stored. Recorded actions:
 - `ROLE_CREATED`
 - `ROLE_UPDATED`
 - `ROLE_DELETED`
+- `EMPLOYEE_CREATED`
+- `EMPLOYEE_UPDATED`
+- `EMPLOYEE_TERMINATED`
+- `EMPLOYEE_RESTORED`
+- `DEPARTMENT_CREATED`
+- `DEPARTMENT_UPDATED`
+- `DEPARTMENT_STATUS_CHANGED`
+- `JOB_TITLE_CREATED`
+- `JOB_TITLE_UPDATED`
+- `JOB_TITLE_STATUS_CHANGED`
 
 There is intentionally no audit read endpoint in this phase; records are queryable directly in
 the database for operations and future reporting.
@@ -499,26 +564,118 @@ Common failures:
 - `409 LAST_OWNER_PROTECTED` — attempted removal or demotion of the last owner.
 - `422 VALIDATION_ERROR` — malformed UUID, unknown permission key, or invalid payload.
 
+### Employee management
+
+All routes are scoped to the active organization derived from the session. Identifiers from
+another tenant resolve to `404 NOT_FOUND`.
+
+| Method  | Path                                                 | Permission           | Purpose                                        |
+| ------- | ---------------------------------------------------- | -------------------- | ---------------------------------------------- |
+| `GET`   | `/api/organizations/current/employees`               | `employees.view`     | Search, filter, sort, and paginate             |
+| `POST`  | `/api/organizations/current/employees`               | `employees.create`   | Create an employee (number assigned)           |
+| `GET`   | `/api/organizations/current/employees/:id`           | `employees.view`     | Employee profile                               |
+| `PATCH` | `/api/organizations/current/employees/:id`           | `employees.update`   | Update an active/on-leave employee             |
+| `POST`  | `/api/organizations/current/employees/:id/terminate` | `employees.delete`   | Soft-terminate with an end date                |
+| `POST`  | `/api/organizations/current/employees/:id/restore`   | `employees.update`   | Restore a terminated employee                  |
+| `GET`   | `/api/organizations/current/departments`             | `employees.view`     | List departments with counts and head          |
+| `POST`  | `/api/organizations/current/departments`             | `departments.manage` | Create a department                            |
+| `GET`   | `/api/organizations/current/departments/:id`         | `employees.view`     | Department detail                              |
+| `PATCH` | `/api/organizations/current/departments/:id`         | `departments.manage` | Update name, code, description, or head        |
+| `POST`  | `/api/organizations/current/departments/:id/status`  | `departments.manage` | Activate or deactivate                         |
+| `GET`   | `/api/organizations/current/job-titles`              | `employees.view`     | List job titles with counts                    |
+| `POST`  | `/api/organizations/current/job-titles`              | `job_titles.manage`  | Create a job title                             |
+| `GET`   | `/api/organizations/current/job-titles/:id`          | `employees.view`     | Job-title detail                               |
+| `PATCH` | `/api/organizations/current/job-titles/:id`          | `job_titles.manage`  | Update title, code, description, or department |
+| `POST`  | `/api/organizations/current/job-titles/:id/status`   | `job_titles.manage`  | Activate or deactivate                         |
+
+Directory query parameters: `search`, `departmentId`, `jobTitleId`, `employmentType`, `status`,
+`sortBy` (`name`, `employeeNumber`, `joiningDate`, `status`, `updatedAt`), `sortDirection`
+(`asc`, `desc`), `page`, and `pageSize` (1–100). Search is tenant-scoped and matches names, work
+email, employee number, department name/code, and job-title title/code. The response contains the
+page of employees plus `{ page, pageSize, total, totalPages }`.
+
+Create accepts:
+
+```json
+{
+  "firstName": "Ada",
+  "lastName": "Lovelace",
+  "workEmail": "ada@northwind.example",
+  "phone": "+44 20 0000 0000",
+  "profileImageUrl": "https://example.com/ada.jpg",
+  "departmentId": "…",
+  "jobTitleId": "…",
+  "managerId": null,
+  "employmentType": "FULL_TIME",
+  "joiningDate": "2026-02-01",
+  "employmentEndDate": null,
+  "workLocation": "London",
+  "userId": null
+}
+```
+
+Update accepts any subset of the create fields plus `status` (`ACTIVE` or `ON_LEAVE`).
+Terminated records reject updates. Termination accepts an optional `employmentEndDate`; restore
+takes an empty body.
+
+Department create/update accepts `name`, `code`, optional `description`, and optional
+`headEmployeeId`. Job-title create/update accepts `title`, `code`, optional `description`, and
+optional `departmentId` (use `null` for an organization-wide title). Status routes accept
+`{ "isActive": true | false }`. Codes are normalized to upper case and must be unique within the
+organization.
+
+Common Phase 4 failures:
+
+- `409 WORK_EMAIL_IN_USE` — duplicate work email in the organization.
+- `409 EMPLOYEE_SELF_MANAGER`, `409 EMPLOYEE_MANAGER_CYCLE`, `409 EMPLOYEE_MANAGER_INACTIVE` —
+  invalid reporting line.
+- `409 EMPLOYEE_DEPARTMENT_INACTIVE`, `409 EMPLOYEE_JOB_TITLE_INACTIVE`, `409
+DEPARTMENT_INACTIVE`, `409 JOB_TITLE_INACTIVE` — inactive structure referenced by a write.
+- `409 EMPLOYEE_TERMINATED`, `409 EMPLOYEE_TERMINATED_READ_ONLY`, `409 EMPLOYEE_NOT_TERMINATED`
+  — invalid lifecycle transition.
+- `409 DEPARTMENT_IN_USE`, `409 JOB_TITLE_IN_USE` — deactivation blocked by active employees.
+- `409 DEPARTMENT_CODE_IN_USE`, `409 JOB_TITLE_CODE_IN_USE` — duplicate structural code.
+- `409 EMPLOYEE_USER_INVALID` — login missing an active membership or already linked.
+- `422 VALIDATION_ERROR` — invalid dates, pagination, sort key, enum value, or payload shape.
+
 ### Error codes
 
-| Code                       | Typical status | Meaning                                                 |
-| -------------------------- | -------------- | ------------------------------------------------------- |
-| `VALIDATION_ERROR`         | 422            | Shared Zod validation failed                            |
-| `BAD_REQUEST`              | 400            | Malformed JSON or request                               |
-| `UNAUTHENTICATED`          | 401            | Missing, expired, or revoked session                    |
-| `FORBIDDEN`                | 403            | Missing permission, membership, or active organization  |
-| `PERMISSION_ESCALATION`    | 403            | Requested permissions exceed the actor's set            |
-| `INVALID_CREDENTIALS`      | 401            | Generic email/password failure                          |
-| `EMAIL_IN_USE`             | 409            | Email already belongs to an account                     |
-| `ORGANIZATION_SLUG_IN_USE` | 409            | Organization slug already exists                        |
-| `ROLE_KEY_IN_USE`          | 409            | Role key already exists in the organization             |
-| `ROLE_IN_USE`              | 409            | Role is still assigned to memberships                   |
-| `SYSTEM_ROLE_PROTECTED`    | 409            | System role cannot be changed or deleted                |
-| `LAST_OWNER_PROTECTED`     | 409            | Last active owner cannot be removed or demoted          |
-| `RATE_LIMITED`             | 429            | Login rate limit exceeded                               |
-| `NOT_FOUND`                | 404            | Route, member, or role not found in the resolved tenant |
-| `SERVICE_NOT_READY`        | 503            | Readiness check failed                                  |
-| `INTERNAL_ERROR`           | 500            | Safe unexpected-error response                          |
+| Code                            | Typical status | Meaning                                                 |
+| ------------------------------- | -------------- | ------------------------------------------------------- |
+| `VALIDATION_ERROR`              | 422            | Shared Zod validation failed                            |
+| `BAD_REQUEST`                   | 400            | Malformed JSON or request                               |
+| `UNAUTHENTICATED`               | 401            | Missing, expired, or revoked session                    |
+| `FORBIDDEN`                     | 403            | Missing permission, membership, or active organization  |
+| `PERMISSION_ESCALATION`         | 403            | Requested permissions exceed the actor's set            |
+| `INVALID_CREDENTIALS`           | 401            | Generic email/password failure                          |
+| `EMAIL_IN_USE`                  | 409            | Email already belongs to an account                     |
+| `ORGANIZATION_SLUG_IN_USE`      | 409            | Organization slug already exists                        |
+| `ROLE_KEY_IN_USE`               | 409            | Role key already exists in the organization             |
+| `ROLE_IN_USE`                   | 409            | Role is still assigned to memberships                   |
+| `SYSTEM_ROLE_PROTECTED`         | 409            | System role cannot be changed or deleted                |
+| `LAST_OWNER_PROTECTED`          | 409            | Last active owner cannot be removed or demoted          |
+| `WORK_EMAIL_IN_USE`             | 409            | Work email already used in the organization             |
+| `EMPLOYEE_NUMBER_CONFLICT`      | 409            | Generated employee number collided; retry               |
+| `EMPLOYEE_SELF_MANAGER`         | 409            | Employee cannot report to themselves                    |
+| `EMPLOYEE_MANAGER_CYCLE`        | 409            | Reporting line would contain a cycle                    |
+| `EMPLOYEE_MANAGER_INACTIVE`     | 409            | Reporting manager is terminated                         |
+| `EMPLOYEE_DEPARTMENT_INACTIVE`  | 409            | Referenced department is inactive                       |
+| `EMPLOYEE_JOB_TITLE_INACTIVE`   | 409            | Referenced job title is inactive                        |
+| `EMPLOYEE_TERMINATED`           | 409            | Employee is already terminated                          |
+| `EMPLOYEE_TERMINATED_READ_ONLY` | 409            | Terminated employee record cannot be edited             |
+| `EMPLOYEE_NOT_TERMINATED`       | 409            | Only terminated employees can be restored               |
+| `EMPLOYEE_DATE_RANGE_INVALID`   | 409            | Employment end date precedes the joining date           |
+| `EMPLOYEE_USER_INVALID`         | 409            | Login is not an active member or is already linked      |
+| `DEPARTMENT_CODE_IN_USE`        | 409            | Department code already exists                          |
+| `DEPARTMENT_IN_USE`             | 409            | Department still has active employees                   |
+| `DEPARTMENT_INACTIVE`           | 409            | Department is inactive                                  |
+| `JOB_TITLE_CODE_IN_USE`         | 409            | Job-title code already exists                           |
+| `JOB_TITLE_IN_USE`              | 409            | Job title still has active employees                    |
+| `JOB_TITLE_INACTIVE`            | 409            | Job title is inactive                                   |
+| `RATE_LIMITED`                  | 429            | Login rate limit exceeded                               |
+| `NOT_FOUND`                     | 404            | Route, member, or role not found in the resolved tenant |
+| `SERVICE_NOT_READY`             | 503            | Readiness check failed                                  |
+| `INTERNAL_ERROR`                | 500            | Safe unexpected-error response                          |
 
 ### Operational behavior
 
@@ -537,17 +694,23 @@ Common failures:
 Schema: `apps/server/prisma/schema.prisma`. Connection URLs live in `prisma.config.ts`, as
 required by Prisma 7.
 
-| Model              | Purpose                                                                                                |
-| ------------------ | ------------------------------------------------------------------------------------------------------ |
-| `Organization`     | Tenant boundary. Unique slug, timestamps.                                                              |
-| `User`             | Global identity with unique email, names, and Argon2id `passwordHash`.                                 |
-| `Session`          | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.  |
-| `Membership`       | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.      |
-| `Role`             | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.             |
-| `Permission`       | Global permission definition keyed by the catalog key.                                                 |
-| `RolePermission`   | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                       |
-| `AuditLog`         | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata. |
-| `MembershipStatus` | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                      |
+| Model                   | Purpose                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Organization`          | Tenant boundary. Unique slug, timestamps.                                                               |
+| `User`                  | Global identity with unique email, names, and Argon2id `passwordHash`.                                  |
+| `Session`               | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.   |
+| `Membership`            | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.       |
+| `Role`                  | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.              |
+| `Permission`            | Global permission definition keyed by the catalog key.                                                  |
+| `RolePermission`        | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                        |
+| `AuditLog`              | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata.  |
+| `Department`            | Organization-scoped structure record; unique per `(organizationId, code)`; optional employee head.      |
+| `JobTitle`              | Organization-scoped title; optional department; unique per `(organizationId, code)`.                    |
+| `Employee`              | Employment record separate from `User`; unique number, work email, and optional login per organization. |
+| `EmployeeNumberCounter` | Per-organization monotonic counter used to allocate `EMP-####` numbers atomically.                      |
+| `MembershipStatus`      | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
+| `EmploymentType`        | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
+| `EmploymentStatus`      | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
 
 Design decisions:
 
@@ -565,6 +728,19 @@ Design decisions:
 - System roles are marked with `isSystem`; the API rejects edits and deletes for them and
   rejects custom role keys that collide with system keys.
 - Audit rows are written only by the application in the same transaction as the mutation.
+- Departments and job titles are organizational structure, not login identities. They are
+  deactivated rather than deleted; employee foreign keys use `ON DELETE RESTRICT`, and historical
+  references remain readable.
+- `departments.headEmployeeId` uses `ON DELETE SET NULL`; termination also clears the reference
+  explicitly inside the transaction.
+- Employees reference their organization, department, job title, optional manager, optional user,
+  and optional creator/updater. `Employee.userId` uses `ON DELETE SET NULL` and is unique per
+  organization, so one login maps to one employee.
+- `employee_number_counters` is updated with a single atomic upsert inside the employee create
+  transaction. The unique constraint on `(organizationId, employeeNumber)` remains the final
+  guard against abnormal collisions.
+- Employee dates use PostgreSQL `date`; record timestamps use `timestamptz(3)` with
+  database-generated UUIDs.
 - Timestamps use `timestamptz(3)`; IDs are database-generated UUIDs (`gen_random_uuid()`).
 - The Phase 2 migration adds `passwordHash` safely for legacy rows by assigning an unusable
   placeholder before enforcing `NOT NULL`. Phase 1 had no account-creation path, so such rows
@@ -574,21 +750,26 @@ Design decisions:
 
 Routes:
 
-| Route                                 | Access         | Purpose                                                         |
-| ------------------------------------- | -------------- | --------------------------------------------------------------- |
-| `/login`                              | Public only    | Sign in, password visibility toggle, generic errors             |
-| `/register`                           | Public only    | Create account, organization, roles, and owner membership       |
-| `/`                                   | Authenticated  | Overview with live readiness, active role, and access summary   |
-| `/people`                             | Authenticated  | Placeholder for the future employee directory                   |
-| `/organization`                       | Authenticated  | Organization overview, access snapshot, and counts              |
-| `/organization/settings`              | Authenticated  | Organization identity; editable with `organization.update`      |
-| `/organization/members`               | `members.view` | Member directory with search                                    |
-| `/organization/members/:membershipId` | `members.view` | Member detail, effective permissions, role assignment, removal  |
-| `/organization/roles`                 | `roles.view`   | System and custom role catalog                                  |
-| `/organization/roles/new`             | `roles.manage` | Create a custom role with the permission editor                 |
-| `/organization/roles/:roleId`         | `roles.view`   | Role detail; editable with `roles.manage` and sufficient access |
-| `/design`                             | Authenticated  | Living design-system reference                                  |
-| `*`                                   | Authenticated  | Branded 404                                                     |
+| Route                                 | Access             | Purpose                                                         |
+| ------------------------------------- | ------------------ | --------------------------------------------------------------- |
+| `/login`                              | Public only        | Sign in, password visibility toggle, generic errors             |
+| `/register`                           | Public only        | Create account, organization, roles, and owner membership       |
+| `/`                                   | Authenticated      | Overview with live readiness, active role, and access summary   |
+| `/people`                             | `employees.view`   | Employee directory with search, filters, sort, and pagination   |
+| `/people/new`                         | `employees.create` | Create an employee record                                       |
+| `/people/:employeeId`                 | `employees.view`   | Employee profile, lifecycle actions, and metadata               |
+| `/people/:employeeId/edit`            | `employees.update` | Edit an active or on-leave employee                             |
+| `/people/departments`                 | `employees.view`   | Department directory; mutations need `departments.manage`       |
+| `/people/job-titles`                  | `employees.view`   | Job-title directory; mutations need `job_titles.manage`         |
+| `/organization`                       | Authenticated      | Organization overview, access snapshot, and counts              |
+| `/organization/settings`              | Authenticated      | Organization identity; editable with `organization.update`      |
+| `/organization/members`               | `members.view`     | Member directory with search                                    |
+| `/organization/members/:membershipId` | `members.view`     | Member detail, effective permissions, role assignment, removal  |
+| `/organization/roles`                 | `roles.view`       | System and custom role catalog                                  |
+| `/organization/roles/new`             | `roles.manage`     | Create a custom role with the permission editor                 |
+| `/organization/roles/:roleId`         | `roles.view`       | Role detail; editable with `roles.manage` and sufficient access |
+| `/design`                             | Authenticated      | Living design-system reference                                  |
+| `*`                                   | Authenticated      | Branded 404                                                     |
 
 Behavior:
 
@@ -605,6 +786,20 @@ Behavior:
   field errors, and map API conflicts back to the relevant field.
 - Organization settings, member, and role screens have distinct loading, empty, and error
   states with retry actions.
+- The People area adds a directory, profile, create/edit form, department management, and
+  job-title management under a shared tab layout. Directory state includes search, structural
+  and lifecycle filters, sorting, page size, and previous/next pagination.
+- Employee forms validate with the shared contracts before submission, show inline field errors
+  from API `422` responses, and preserve unknown or optional fields safely. On create, the
+  server-generated employee number is displayed after success.
+- Termination uses a confirmation dialog with an explicit last-working-day date. Terminated
+  profiles become read-only, show the preserved end date, and offer restore only to actors with
+  `employees.update`. Restore failures (for example an inactive department) appear inside the
+  dialog.
+- Department and job-title screens block deactivation while active employees are assigned and
+  explain why. Inactive records stay visible for history, and reactivation is a single action.
+- Actors without `departments.manage` or `job_titles.manage` see read-only directories with an
+  explanation rather than disabled controls alone.
 - Role assignment disables roles the actor cannot grant and explains why. The permission
   editor disables permissions outside the actor's set and provides per-module select-all.
 - Destructive actions (member removal, role deletion) require confirmation, display server
@@ -661,6 +856,19 @@ Coverage includes:
 - Last-owner protection under demotion and removal.
 - Inactive memberships, organization switching, and stale-context repair.
 - Transactional consistency of mutations and their audit events.
+- Employee creation with server-assigned numbers, duplicate work-email conflicts, optional login
+  linking, and active-membership validation.
+- Employee directory search, structural and lifecycle filters, sorting, pagination, and
+  tenant-scoped results.
+- Manager rules: self-management, cycles, terminated managers, and cross-tenant manager IDs.
+- Date-range validation, inactive department/job-title rejection, and safe DTO projections.
+- Concurrent employee creation producing unique sequential numbers.
+- Department and job-title creation, code normalization and conflict handling, deactivation
+  blocking, history preservation, and reactivation.
+- Soft termination and restore, read-only terminated records, department-head release, and
+  manager clearing on restore.
+- Cross-tenant access to employee, department, and job-title IDs returning `404` without leaks.
+- Rollback of employee and structural writes when validation, audit, or database constraints fail.
 - Frontend permission grouping, escalation checks, role-key derivation, navigation filtering,
   and API error mapping.
 
@@ -695,6 +903,33 @@ Invoke-RestMethod -Uri http://localhost:4000/api/organizations/current/roles -We
 # Update settings (requires organization.update)
 Invoke-RestMethod -Method Patch -Uri http://localhost:4000/api/organizations/current `
   -ContentType 'application/json' -Body '{"name":"Northwind People Group"}' -WebSession $session
+
+# Phase 4: create structure, then an employee
+$department = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/departments `
+  -ContentType 'application/json' -Body '{"name":"Engineering","code":"ENG"}' -WebSession $session
+$jobTitle = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/job-titles `
+  -ContentType 'application/json' -Body (@{ title = 'Senior Engineer'; code = 'SE'; departmentId = $department.data.department.id } | ConvertTo-Json) `
+  -WebSession $session
+
+$employeeBody = @{
+  firstName = 'Grace'
+  lastName = 'Hopper'
+  workEmail = 'grace@northwind.example'
+  departmentId = $department.data.department.id
+  jobTitleId = $jobTitle.data.jobTitle.id
+  employmentType = 'FULL_TIME'
+  joiningDate = '2026-02-01'
+  workLocation = 'London'
+} | ConvertTo-Json
+$employee = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/employees `
+  -ContentType 'application/json' -Body $employeeBody -WebSession $session
+
+# Directory and lifecycle
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/employees?search=hopper&status=ACTIVE' -WebSession $session
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/employees/$($employee.data.employee.id)/terminate" `
+  -ContentType 'application/json' -Body '{"employmentEndDate":"2026-06-30"}' -WebSession $session
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/employees/$($employee.data.employee.id)/restore" `
+  -ContentType 'application/json' -Body '{}' -WebSession $session
 
 # Revoke the session
 Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSession $session
@@ -736,22 +971,60 @@ Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSe
     must return `429` with `Retry-After`. Restore the setting afterward.
 19. In production (`NODE_ENV=production`, HTTPS), confirm the cookie has the `Secure` attribute.
 
-## Phase 3 boundaries
+### Phase 4 people walkthrough
+
+1. Sign in as an owner or HR Manager and open **People**. Confirm the directory loads with the
+   tabs **Directory**, **Departments**, and **Job titles**.
+2. Open **Departments**, create `Engineering` / `ENG`, then create a second department and
+   deactivate/reactivate it. Confirm the status badge and that history remains visible.
+3. Open **Job titles**, create `Senior Engineer` / `SE` linked to Engineering. Create an
+   organization-wide title with no department.
+4. Return to **Directory** and choose **New employee**. Confirm the structure selectors list only
+   active departments and titles, and that the work-email field is required.
+5. Create an employee. Confirm a toast appears, the profile opens, and the generated number is
+   `EMP-0001` (then `EMP-0002`, and so on).
+6. Create a second employee and assign the first as manager. Try to make the first report to the
+   second; confirm the cycle is rejected with a clear error.
+7. Try to create another employee with a duplicate work email, a terminated manager, and an end
+   date before the joining date. Confirm each error is field-specific or explained safely.
+8. Search the directory by name, email, employee number, department, and job title. Combine
+   filters, change sort order and page size, and page through results.
+9. Open an employee profile. Confirm department, job title, manager, type, status, dates, work
+   location, linked login, and created/updated metadata are read-only projections.
+10. Terminate an employee with a last working day. Confirm the record stays in the directory,
+    the profile is read-only, and any department they led no longer lists them as head.
+11. Attempt to edit the terminated employee by URL and via the API. Confirm `EMPLOYEE_TERMINATED_READ_ONLY`.
+    Deactivate their department or job title, then attempt restore. Confirm the restore is
+    blocked until the structure is active again.
+12. Reactivate the structure, restore the employee, and confirm the status returns to Active with
+    no end date. If their manager was terminated in the meantime, confirm the manager is cleared.
+13. Deactivate a department with an active employee. Confirm the action is blocked with a count.
+    Terminate or reassign the employee, then deactivate successfully.
+14. Sign in as a role with `employees.view` but without `employees.create`, `departments.manage`,
+    or `job_titles.manage`. Confirm the directory is readable and structural screens are read-only.
+15. In a second organization, attempt to open an employee, department, and job-title ID from the
+    first organization by URL. Confirm a not-found response with no leaked data.
+16. Confirm employees, departments, job titles, and their audit events appear in the database
+    after each mutation, and that a failed validation leaves no partial row or audit entry.
+
+## Phase 4 boundaries
 
 Out of scope by design:
 
-- Employee records and CRUD, attendance, leave, payroll, documents, and notifications.
-- Invitations, invitation acceptance, email verification, and email delivery.
-- Multiple simultaneous roles per membership. Memberships carry one role.
+- Attendance, leave, payroll, compensation, benefits, documents, performance, and recruitment.
+- Self-service portals, employee invitations, invitation acceptance, email verification, and
+  email delivery.
 - Organization creation or deletion from the management UI; onboarding creates the first
   organization, and role deletion is limited to unused custom roles.
+- Employee deletion. Employees are soft-terminated and restored; structural records are
+  deactivated rather than deleted.
+- Multiple simultaneous roles per membership. Memberships carry one role.
 - Audit-log read/export APIs and retention automation.
 - Password reset, MFA, SSO, and active-session/device management UI.
 - Shared rate-limit storage for multi-instance deployments.
 - Cross-site API deployment without an additional CSRF mechanism.
 
-The placeholder route and labels make these boundaries explicit rather than simulating
-functionality that does not exist.
+The boundaries are intentionally explicit rather than simulated.
 
 ## Repository hygiene
 

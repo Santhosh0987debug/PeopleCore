@@ -11,6 +11,10 @@ export type IconName =
   | 'arrow-up-right'
   | 'refresh'
   | 'check'
+  | 'plus'
+  | 'search'
+  | 'briefcase'
+  | 'building'
   | 'server'
   | 'database'
   | 'spark'
@@ -79,6 +83,31 @@ const iconPaths: Record<IconName, ReactNode> = {
   check: (
     <>
       <path d="m5 12 4.5 4.5L19 7" />
+    </>
+  ),
+  plus: (
+    <>
+      <path d="M12 5v14M5 12h14" />
+    </>
+  ),
+  search: (
+    <>
+      <circle cx="10.5" cy="10.5" r="6" />
+      <path d="m15 15 4.5 4.5" />
+    </>
+  ),
+  briefcase: (
+    <>
+      <rect x="3.5" y="7.5" width="17" height="12" rx="1.5" />
+      <path d="M9 7.5v-2A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2" />
+      <path d="M3.5 12.5h17" />
+    </>
+  ),
+  building: (
+    <>
+      <path d="M4 21V5.5L12 3l8 2.5V21" />
+      <path d="M8 9h.01M12 9h.01M16 9h.01M8 12.5h.01M12 12.5h.01M16 12.5h.01" />
+      <path d="M10 21v-4h4v4" />
     </>
   ),
   server: (

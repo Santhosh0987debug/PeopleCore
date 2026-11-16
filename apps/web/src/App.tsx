@@ -5,7 +5,6 @@ import { AppErrorBoundary } from './components/app-error-boundary';
 import { AppShell } from './components/layout/app-shell';
 import { PermissionGate } from './components/organization/permission-gate';
 import { ToastProvider } from './components/ui/toast';
-import { peoplePageContent } from './content/planned-pages';
 import { DesignSystemPage } from './pages/design-system-page';
 import { LoginPage } from './pages/login-page';
 import { MemberDetailPage } from './pages/organization/member-detail-page';
@@ -18,7 +17,13 @@ import { RoleDetailPage } from './pages/organization/role-detail-page';
 import { RolesPage } from './pages/organization/roles-page';
 import { NotFoundPage } from './pages/not-found-page';
 import { OverviewPage } from './pages/overview-page';
-import { PlaceholderPage } from './pages/placeholder-page';
+import { DepartmentsPage } from './pages/people/departments-page';
+import { EmployeeCreatePage } from './pages/people/employee-create-page';
+import { EmployeeDetailPage } from './pages/people/employee-detail-page';
+import { EmployeeEditPage } from './pages/people/employee-edit-page';
+import { EmployeesPage } from './pages/people/employees-page';
+import { JobTitlesPage } from './pages/people/job-titles-page';
+import { PeopleLayout } from './pages/people/people-layout';
 import { RegisterPage } from './pages/register-page';
 
 export function App() {
@@ -36,7 +41,57 @@ export function App() {
               <Route element={<RequireAuth />}>
                 <Route element={<AppShell />}>
                   <Route index element={<OverviewPage />} />
-                  <Route path="people" element={<PlaceholderPage content={peoplePageContent} />} />
+
+                  <Route path="people" element={<PeopleLayout />}>
+                    <Route
+                      index
+                      element={
+                        <PermissionGate permission="employees.view">
+                          <EmployeesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="new"
+                      element={
+                        <PermissionGate permission="employees.create">
+                          <EmployeeCreatePage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path=":employeeId"
+                      element={
+                        <PermissionGate permission="employees.view">
+                          <EmployeeDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path=":employeeId/edit"
+                      element={
+                        <PermissionGate permission="employees.update">
+                          <EmployeeEditPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="departments"
+                      element={
+                        <PermissionGate permission="employees.view">
+                          <DepartmentsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="job-titles"
+                      element={
+                        <PermissionGate permission="employees.view">
+                          <JobTitlesPage />
+                        </PermissionGate>
+                      }
+                    />
+                  </Route>
 
                   <Route path="organization" element={<OrganizationLayout />}>
                     <Route index element={<OrganizationOverviewPage />} />

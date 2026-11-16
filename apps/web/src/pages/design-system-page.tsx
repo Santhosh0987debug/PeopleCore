@@ -59,7 +59,7 @@ const palette: Array<{
 const badgeExamples: Array<{ label: string; tone: BadgeTone }> = [
   { label: 'Neutral', tone: 'neutral' },
   { label: 'Schema ready', tone: 'sage' },
-  { label: 'Phase 3', tone: 'brass' },
+  { label: 'Phase 4', tone: 'brass' },
   { label: 'Attention', tone: 'clay' },
   { label: 'Outline', tone: 'outline' },
   { label: 'Unavailable', tone: 'danger' },

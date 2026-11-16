@@ -16,12 +16,14 @@ describe('permission helpers', () => {
       'members',
       'roles',
       'employees',
+      'departments',
+      'job_titles',
       'attendance',
       'leave',
       'payroll',
       'reports',
     ]);
-    expect(groups.flatMap((group) => group.permissions)).toHaveLength(17);
+    expect(groups.flatMap((group) => group.permissions)).toHaveLength(19);
   });
 
   it('checks whether every requested permission is held', () => {

@@ -5,5 +5,6 @@ export * from './schemas/entities.js';
 export * from './schemas/health.js';
 export * from './schemas/inputs.js';
 export * from './schemas/organization.js';
+export * from './schemas/people.js';
 export * from './schemas/permissions.js';
 export * from './validation.js';

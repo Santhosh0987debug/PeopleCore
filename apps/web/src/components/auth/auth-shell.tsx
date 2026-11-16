@@ -50,7 +50,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           <div className="my-auto max-w-xl py-16">
             <div className="flex items-center gap-3">
               <span className="font-mono text-[8px] uppercase tracking-[0.24em] text-brass-300">
-                Access control / 03
+                Access control / 04
               </span>
               <span className="h-px w-10 bg-brass-400/40" />
             </div>
@@ -83,7 +83,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center justify-between gap-4 border-t border-bone-50/10 pt-5 font-mono text-[7px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Phase 3 · Access control</span>
+            <span>Phase 4 · People directory</span>
             <span>Argon2id · HTTP-only session</span>
           </div>
         </div>
@@ -98,7 +98,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <span className="font-mono text-[8px] uppercase tracking-[0.16em] text-ink-500">
-            Phase 3 / RBAC
+            Phase 4 / People
           </span>
         </div>
 

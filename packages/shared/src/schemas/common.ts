@@ -4,6 +4,8 @@ export const uuidSchema = z.uuid();
 
 export const isoDateTimeSchema = z.iso.datetime({ offset: true });
 
+export const isoDateSchema = z.iso.date();
+
 export const slugSchema = z
   .string()
   .trim()
@@ -23,6 +25,25 @@ export const roleKeySchema = z
   .regex(/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/, {
     error: 'Use lowercase letters, numbers, hyphens, or underscores.',
   });
+
+/**
+ * Stable short codes for organization structure records such as departments and
+ * job titles. Codes are normalized to upper case so uniqueness is effectively
+ * case-insensitive within an organization.
+ */
+export const entityCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .pipe(
+    z
+      .string()
+      .min(1, { error: 'Enter a code.' })
+      .max(24, { error: 'Use 24 characters or fewer.' })
+      .regex(/^[A-Z0-9][A-Z0-9_-]*$/, {
+        error: 'Use letters, numbers, hyphens, or underscores.',
+      }),
+  );
 
 export const emailSchema = z
   .string()

@@ -28,7 +28,7 @@ const foundationAreas: FoundationArea[] = [
     index: '02',
     title: 'People & membership',
     description:
-      'A global User identity is separated from tenant-local Membership, allowing one person to belong to multiple organizations.',
+      'A global User identity is separated from tenant-local Membership, and employee records add employment history, reporting lines, and directory structure.',
     status: 'Live',
     tone: 'sage',
   },
@@ -52,9 +52,9 @@ const foundationAreas: FoundationArea[] = [
 
 const foundationNotes: Array<[string, string]> = [
   ['API', 'Express 5 with typed contracts, centralized errors, and tenant middleware.'],
-  ['Data', 'PostgreSQL 17, Prisma 7, and eight core models.'],
+  ['Data', 'PostgreSQL 17, Prisma 7, and twelve core models.'],
   ['Interface', 'React 19, Vite 8, and a token-driven Tailwind system.'],
-  ['Boundary', 'Employee, attendance, leave, and payroll workflows remain future phases.'],
+  ['Boundary', 'Attendance, leave, payroll, and self-service remain future phases.'],
 ];
 
 function HeroComposition() {
@@ -123,11 +123,11 @@ export function OverviewPage() {
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 3 adds organization management and role-based access control."
+        description="A considered foundation for the systems that hold an organization together. Phase 4 adds employee records, the directory, and the structure they depend on."
         actions={
           <Badge tone="sage">
             <StatusDot tone="up" />
-            Phase 3 · Access control
+            Phase 4 · People directory
           </Badge>
         }
       />
@@ -203,8 +203,8 @@ export function OverviewPage() {
             </h2>
           </div>
           <p className="max-w-sm text-[10px] leading-5 text-ink-500">
-            Eight models establish tenancy, identity, credentials, sessions, membership, roles,
-            permissions, and audit history. Authorization is enforced end to end.
+            Twelve models establish tenancy, identity, credentials, sessions, membership, roles,
+            permissions, departments, job titles, employee records, and audit history.
           </p>
         </div>
 
