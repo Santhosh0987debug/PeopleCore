@@ -194,6 +194,12 @@ describeWithDatabase('organization management and RBAC API', () => {
 
   beforeEach(async () => {
     const client = getDatabase().client;
+    await client.attendanceCorrection.deleteMany();
+    await client.attendanceRecord.deleteMany();
+    await client.employeeScheduleAssignment.deleteMany();
+    await client.holiday.deleteMany();
+    await client.workSchedule.deleteMany();
+    await client.attendancePolicy.deleteMany();
     await client.auditLog.deleteMany();
     await client.session.deleteMany();
     await client.membership.deleteMany();
@@ -222,7 +228,7 @@ describeWithDatabase('organization management and RBAC API', () => {
     expect(byKey.admin?.permissions.length).toBe(
       DEFAULT_ROLE_DEFINITIONS.find((role) => role.key === 'admin')?.permissions.length,
     );
-    expect(byKey.employee?.permissions).toHaveLength(1);
+    expect(byKey.employee?.permissions).toHaveLength(3);
 
     expect(owner.data.memberships[0]?.role?.permissions).toEqual([...PERMISSION_KEYS]);
 
@@ -424,7 +430,11 @@ describeWithDatabase('organization management and RBAC API', () => {
     const employeeRole = session.memberships.find(
       (membership) => membership.organization.id === owner.orgId,
     )?.role;
-    expect(employeeRole?.permissions).toEqual(['organization.view']);
+    expect(employeeRole?.permissions).toEqual([
+      'organization.view',
+      'attendance.self_check_in',
+      'attendance.self_view',
+    ]);
 
     const context = await getCurrentContext(employee.agent);
     expect(context.membership.roleKey).toBe('employee');
@@ -798,7 +808,7 @@ describeWithDatabase('organization management and RBAC API', () => {
       include: { permissions: true },
     });
     expect(repaired).toHaveLength(5);
-    expect(repaired.find((role) => role.key === 'employee')?.permissions).toHaveLength(1);
+    expect(repaired.find((role) => role.key === 'employee')?.permissions).toHaveLength(3);
     const repairedAssignments = repaired
       .filter((role) => role.isSystem)
       .reduce((total, role) => total + role.permissions.length, 0);

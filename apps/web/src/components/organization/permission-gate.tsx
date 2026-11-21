@@ -5,7 +5,8 @@ import { useAuth } from '../../auth/auth-context';
 import { buttonClassName } from '../ui/button';
 
 interface PermissionGateProps {
-  permission: PermissionKey;
+  permission?: PermissionKey;
+  permissions?: PermissionKey[];
   children: ReactNode;
 }
 
@@ -13,10 +14,13 @@ interface PermissionGateProps {
  * Route-level courtesy gate. The API remains the source of truth; this only
  * prevents a member from landing on a screen their role cannot use.
  */
-export function PermissionGate({ permission, children }: PermissionGateProps) {
+export function PermissionGate({ permission, permissions, children }: PermissionGateProps) {
   const { hasPermission } = useAuth();
+  const required =
+    permissions && permissions.length > 0 ? permissions : permission ? [permission] : [];
+  const allowed = required.length === 0 || required.some((entry) => hasPermission(entry));
 
-  if (hasPermission(permission)) {
+  if (allowed) {
     return <>{children}</>;
   }
 
@@ -29,8 +33,8 @@ export function PermissionGate({ permission, children }: PermissionGateProps) {
         This area needs a different role.
       </h2>
       <p className="mt-3 max-w-lg text-[11px] leading-6 text-ink-600">
-        Your active role does not include the{' '}
-        <span className="font-mono text-[10px]">{permission}</span> permission. Ask an owner or
+        Your active role does not include{' '}
+        <span className="font-mono text-[10px]">{required.join(' or ')}</span>. Ask an owner or
         administrator if you need access.
       </p>
       <Link

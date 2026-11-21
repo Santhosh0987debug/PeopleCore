@@ -16,6 +16,10 @@ export function createDatabase({ connectionString, poolMax }: DatabaseOptions): 
   const adapter = new PrismaPg({
     connectionString,
     max: poolMax,
+    // Pin every pooled session to UTC. Without this, a PostgreSQL server whose
+    // default time zone is not UTC causes the adapter to reinterpret
+    // `timestamptz` values as local wall-clock time, shifting stored instants.
+    options: '-c timezone=UTC',
   });
 
   const client = new PrismaClient({ adapter });

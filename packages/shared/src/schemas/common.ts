@@ -6,6 +6,26 @@ export const isoDateTimeSchema = z.iso.datetime({ offset: true });
 
 export const isoDateSchema = z.iso.date();
 
+/**
+ * IANA time-zone identifier. Validation uses the runtime's Intl implementation
+ * so both the browser and the API reject unknown zones before persistence.
+ */
+export function isValidTimeZone(value: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value }).format(new Date(0));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .min(1, { error: 'Select a time zone.' })
+  .max(64, { error: 'Use 64 characters or fewer.' })
+  .refine(isValidTimeZone, { error: 'Select a valid IANA time zone.' });
+
 export const slugSchema = z
   .string()
   .trim()

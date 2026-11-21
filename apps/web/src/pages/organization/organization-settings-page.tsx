@@ -9,12 +9,16 @@ import { TextField } from '../../components/auth/field';
 import { FormAlert } from '../../components/auth/form-alert';
 import { Badge } from '../../components/ui/badge';
 import { Button } from '../../components/ui/button';
+import { SelectField } from '../../components/ui/select-field';
 import { useToast } from '../../components/ui/toast';
 import { ApiRequestError } from '../../lib/api';
 import { describeApiError } from '../../lib/api-errors';
+import { supportedTimeZones } from '../../lib/attendance';
 import { fieldErrorsFromIssues } from '../../lib/auth-form';
 import { updateOrganization } from '../../lib/organization-api';
 import { useOrganizationOutlet } from './organization-layout';
+
+const timeZoneOptions = supportedTimeZones();
 
 export function OrganizationSettingsPage() {
   const { context } = useOrganizationOutlet();
@@ -34,6 +38,7 @@ function SettingsForm({ context }: { context: OrganizationContextData }) {
   const canUpdate = hasPermission('organization.update');
   const [name, setName] = useState(context.organization.name);
   const [slug, setSlug] = useState(context.organization.slug);
+  const [timezone, setTimezone] = useState(context.organization.timezone);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -48,7 +53,7 @@ function SettingsForm({ context }: { context: OrganizationContextData }) {
     setError(null);
     setFieldErrors({});
 
-    const parsed = organizationUpdateInputSchema.safeParse({ name, slug });
+    const parsed = organizationUpdateInputSchema.safeParse({ name, slug, timezone });
     if (!parsed.success) {
       setFieldErrors(fieldErrorsFromIssues(toValidationIssues(parsed.error)));
       return;
@@ -59,6 +64,7 @@ function SettingsForm({ context }: { context: OrganizationContextData }) {
       const result = await updateOrganization(parsed.data);
       setName(result.organization.name);
       setSlug(result.organization.slug);
+      setTimezone(result.organization.timezone);
       refresh();
       await refreshSession().catch(() => {});
       notify({
@@ -126,6 +132,22 @@ function SettingsForm({ context }: { context: OrganizationContextData }) {
             required
           />
 
+          <SelectField
+            id="organization-timezone"
+            label="Organization time zone"
+            value={timezone}
+            disabled={!canUpdate || saving}
+            error={fieldErrors.timezone}
+            hint="Attendance dates and daily boundaries use this IANA time zone"
+            onChange={(event) => setTimezone(event.target.value)}
+          >
+            {timeZoneOptions.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </SelectField>
+
           <div className="flex flex-wrap items-center gap-3 border-t border-ink-900/10 pt-5">
             <Button type="submit" disabled={!canUpdate || saving}>
               {saving ? 'Saving…' : 'Save settings'}
@@ -136,6 +158,7 @@ function SettingsForm({ context }: { context: OrganizationContextData }) {
               onClick={() => {
                 setName(context.organization.name);
                 setSlug(context.organization.slug);
+                setTimezone(context.organization.timezone);
                 setFieldErrors({});
                 setError(null);
               }}

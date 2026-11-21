@@ -28,6 +28,7 @@ export interface OrganizationAccess {
     id: string;
     name: string;
     slug: string;
+    timezone: string;
     createdAt: Date;
     updatedAt: Date;
   };
@@ -110,6 +111,7 @@ interface MembershipWithRoleRecord {
     id: string;
     name: string;
     slug: string;
+    timezone: string;
     createdAt: Date;
     updatedAt: Date;
   };

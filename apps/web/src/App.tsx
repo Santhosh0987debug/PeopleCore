@@ -6,6 +6,17 @@ import { AppShell } from './components/layout/app-shell';
 import { PermissionGate } from './components/organization/permission-gate';
 import { ToastProvider } from './components/ui/toast';
 import { DesignSystemPage } from './pages/design-system-page';
+import { AttendanceCorrectionDetailPage } from './pages/attendance/attendance-correction-detail-page';
+import { AttendanceCorrectionsPage } from './pages/attendance/attendance-corrections-page';
+import { AttendanceEmployeePage } from './pages/attendance/attendance-employee-page';
+import { AttendanceHistoryPage } from './pages/attendance/attendance-history-page';
+import { AttendanceHolidaysPage } from './pages/attendance/attendance-holidays-page';
+import { AttendanceLayout } from './pages/attendance/attendance-layout';
+import { AttendanceOverviewPage } from './pages/attendance/attendance-overview-page';
+import { AttendancePolicyPage } from './pages/attendance/attendance-policy-page';
+import { AttendanceRecordDetailPage } from './pages/attendance/attendance-record-detail-page';
+import { AttendanceScheduleDetailPage } from './pages/attendance/attendance-schedule-detail-page';
+import { AttendanceSchedulesPage } from './pages/attendance/attendance-schedules-page';
 import { LoginPage } from './pages/login-page';
 import { MemberDetailPage } from './pages/organization/member-detail-page';
 import { MembersPage } from './pages/organization/members-page';
@@ -133,6 +144,98 @@ export function App() {
                       element={
                         <PermissionGate permission="roles.view">
                           <RoleDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                  </Route>
+
+                  <Route path="attendance" element={<AttendanceLayout />}>
+                    <Route
+                      index
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'attendance.view',
+                            'attendance.manage',
+                            'attendance.self_view',
+                            'attendance.self_check_in',
+                          ]}
+                        >
+                          <AttendanceOverviewPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="history"
+                      element={
+                        <PermissionGate
+                          permissions={['attendance.self_view', 'attendance.self_check_in']}
+                        >
+                          <AttendanceHistoryPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="records/:recordId"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceRecordDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="employees/:employeeId"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceEmployeePage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="schedules"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceSchedulesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="schedules/:scheduleId"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceScheduleDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="holidays"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceHolidaysPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="corrections"
+                      element={
+                        <PermissionGate permission="attendance.manage">
+                          <AttendanceCorrectionsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="corrections/:correctionId"
+                      element={
+                        <PermissionGate permissions={['attendance.view', 'attendance.manage']}>
+                          <AttendanceCorrectionDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="policy"
+                      element={
+                        <PermissionGate permission="attendance.manage">
+                          <AttendancePolicyPage />
                         </PermissionGate>
                       }
                     />

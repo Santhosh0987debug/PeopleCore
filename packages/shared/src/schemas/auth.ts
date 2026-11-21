@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { emailSchema, isoDateTimeSchema, roleKeySchema, slugSchema, uuidSchema } from './common.js';
+import {
+  emailSchema,
+  isoDateTimeSchema,
+  roleKeySchema,
+  slugSchema,
+  timeZoneSchema,
+  uuidSchema,
+} from './common.js';
 import { membershipStatusSchema } from './entities.js';
 import { permissionKeySchema } from './permissions.js';
 
@@ -21,6 +28,7 @@ export const authOrganizationSummarySchema = z.object({
   id: uuidSchema,
   name: z.string().min(1).max(160),
   slug: slugSchema,
+  timezone: timeZoneSchema,
 });
 
 export type AuthOrganizationSummary = z.infer<typeof authOrganizationSummarySchema>;

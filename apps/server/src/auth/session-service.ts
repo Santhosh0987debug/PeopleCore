@@ -71,6 +71,7 @@ export function toAuthSessionData(
       id: membership.organization.id,
       name: membership.organization.name,
       slug: membership.organization.slug,
+      timezone: membership.organization.timezone,
     },
   }));
 

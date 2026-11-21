@@ -1,4 +1,5 @@
 export * from './schemas/api.js';
+export * from './schemas/attendance.js';
 export * from './schemas/auth.js';
 export * from './schemas/common.js';
 export * from './schemas/entities.js';

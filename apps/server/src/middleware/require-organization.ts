@@ -71,3 +71,31 @@ export function requirePermission(permission: PermissionKey): RequestHandler {
     next();
   };
 }
+
+/**
+ * Allow a route when the actor holds any one of the listed permissions. The
+ * service layer still performs record-level ownership checks for self-service
+ * endpoints.
+ */
+export function requireAnyPermission(...permissions: PermissionKey[]): RequestHandler {
+  return (request, _response, next) => {
+    if (!request.organization) {
+      throw new ApiError(
+        401,
+        API_ERROR_CODES.UNAUTHENTICATED,
+        'Authentication is required to access this resource.',
+      );
+    }
+
+    if (permissions.some((permission) => request.organization?.permissions.has(permission))) {
+      next();
+      return;
+    }
+
+    throw new ApiError(
+      403,
+      API_ERROR_CODES.FORBIDDEN,
+      'Your role does not include permission to perform this action.',
+    );
+  };
+}

@@ -135,6 +135,12 @@ describeWithDatabase('authentication API', () => {
 
   beforeEach(async () => {
     const client = getDatabase().client;
+    await client.attendanceCorrection.deleteMany();
+    await client.attendanceRecord.deleteMany();
+    await client.employeeScheduleAssignment.deleteMany();
+    await client.holiday.deleteMany();
+    await client.workSchedule.deleteMany();
+    await client.attendancePolicy.deleteMany();
     await client.session.deleteMany();
     await client.membership.deleteMany();
     await client.role.deleteMany();

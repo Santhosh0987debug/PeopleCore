@@ -22,6 +22,8 @@ export const PERMISSION_KEYS = [
   'job_titles.manage',
   'attendance.view',
   'attendance.manage',
+  'attendance.self_check_in',
+  'attendance.self_view',
   'leave.view',
   'leave.manage',
   'payroll.view',
@@ -123,7 +125,17 @@ export const PERMISSION_CATALOG = [
   {
     key: 'attendance.manage',
     module: 'attendance',
-    description: 'Record and adjust attendance.',
+    description: 'Record and adjust attendance, schedules, holidays, and corrections.',
+  },
+  {
+    key: 'attendance.self_check_in',
+    module: 'attendance',
+    description: 'Check in and out for your own linked employee record.',
+  },
+  {
+    key: 'attendance.self_view',
+    module: 'attendance',
+    description: 'View your own attendance history and request corrections.',
   },
   {
     key: 'leave.view',
@@ -200,6 +212,8 @@ export const DEFAULT_ROLE_DEFINITIONS = [
       'employees.view',
       'departments.manage',
       'job_titles.manage',
+      'attendance.self_check_in',
+      'attendance.self_view',
       'reports.view',
     ],
   },
@@ -219,6 +233,8 @@ export const DEFAULT_ROLE_DEFINITIONS = [
       'job_titles.manage',
       'attendance.view',
       'attendance.manage',
+      'attendance.self_check_in',
+      'attendance.self_view',
       'leave.view',
       'leave.manage',
       'reports.view',
@@ -227,8 +243,8 @@ export const DEFAULT_ROLE_DEFINITIONS = [
   {
     key: 'employee',
     name: 'Employee',
-    description: 'Basic organization access with room for future self-service permissions.',
-    permissions: ['organization.view'],
+    description: 'Basic organization access with self-service attendance check-in and history.',
+    permissions: ['organization.view', 'attendance.self_check_in', 'attendance.self_view'],
   },
 ] as const satisfies readonly DefaultRoleDefinition[];
 

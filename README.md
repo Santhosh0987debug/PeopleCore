@@ -2,14 +2,16 @@
 
 A production-oriented, multi-tenant HRMS platform built as an npm-workspaces monorepo.
 
-**Status: Phase 4 — Employee Management & Employee Directory.** Phase 1 established the
-application shell, contracts, data model, tooling, and design language. Phase 2 added secure
-accounts, organization onboarding, database-backed sessions, and authenticated routes. Phase 3
-added a system permission catalog, organization-scoped roles, member and role administration,
-tenant switching, and an append-only audit log. Phase 4 adds employee records, the employee
-directory and profiles, department and job-title management, reporting lines, and the soft
-termination/restore lifecycle. Attendance, leave, payroll, invitations, documents, performance,
-recruitment, and self-service workflows remain intentionally out of scope.
+**Status: Phase 5 — Attendance Management.** Phase 1 established the application shell,
+contracts, data model, tooling, and design language. Phase 2 added secure accounts, organization
+onboarding, database-backed sessions, and authenticated routes. Phase 3 added a system permission
+catalog, organization-scoped roles, member and role administration, tenant switching, and an
+append-only audit log. Phase 4 added employee records, the employee directory and profiles,
+department and job-title management, reporting lines, and the soft termination/restore lifecycle.
+Phase 5 adds organization-local attendance, self-service check-in/check-out, effective-dated work
+schedules, schedule assignments, holidays, a configurable attendance policy, a centralized rules
+engine, and an audited correction workflow. Leave, payroll, invitations, documents, performance,
+recruitment, biometrics, geofencing, and external integrations remain intentionally out of scope.
 
 ---
 
@@ -40,6 +42,22 @@ recruitment, and self-service workflows remain intentionally out of scope.
   end dates, work location, and created-by/updated-by attribution.
 - Employee directory with tenant-scoped search, structural and lifecycle filters, stable sorting,
   and pagination.
+- Organization-local attendance with an IANA organization time zone, self-service check-in and
+  check-out, admin-created records, and one record per employee per organization-local date.
+- A centralized attendance rules engine for grace-period lateness, break-adjusted worked minutes,
+  full/half-day thresholds, missing checkout, duplicate check-in, invalid checkout, effective
+  schedule lookup, holidays, and weekly offs.
+- Effective-dated work schedules with working days, start/end times, break and grace minutes, an
+  assignment history, safe activation/deactivation, and no retrospective recalculation.
+- Organization-scoped holidays with optional department scope and duplicate-date protection, plus
+  a configurable attendance policy (full-day, half-day, and non-working-day self check-in).
+- An audited correction workflow: request with a required reason, review, approve or reject,
+  retained original values, transactional application through the rules engine, and self-approval
+  protection.
+- Attendance-specific permissions (`attendance.view`, `attendance.manage`,
+  `attendance.self_check_in`, `attendance.self_view`) seeded idempotently with the default roles.
+- Attendance API, dashboard, daily table, employee history, schedule directory/editor, assignment
+  management, holiday calendar, correction inbox/detail, and policy settings in the web app.
 - Department and job-title directories with create, update, activate, and deactivate operations.
   Deactivation is blocked while non-terminated employees reference the record; history is
   preserved rather than deleted.
@@ -52,9 +70,11 @@ recruitment, and self-service workflows remain intentionally out of scope.
 - Last-owner protection using a transaction with a row lock; concurrent demotions cannot leave
   an organization without an owner.
 - An append-only audit trail for settings changes, member role changes, member removals, role
-  create/update/delete operations, and all Phase 4 employee, department, and job-title actions.
+  create/update/delete operations, all Phase 4 employee, department, and job-title actions, and
+  all Phase 5 attendance, correction, schedule, assignment, holiday, and policy actions.
 - Shared TypeScript types and Zod contracts for auth inputs, organization management payloads,
-  people-domain inputs and responses, permission keys, and safe response projections.
+  people-domain inputs and responses, attendance inputs/queries/projections, permission keys, and
+  safe response projections.
 - ESLint, Prettier, Vitest, Supertest, Docker Compose, and CI.
 
 ## Architecture
@@ -67,6 +87,7 @@ PeopleCore/
 │   │   │   ├── schema.prisma
 │   │   │   └── migrations/
 │   │   ├── src/
+│   │   │   ├── attendance/     # Rules engine, attendance, schedules, holidays, corrections
 │   │   │   ├── auth/           # Hashing, tokens, sessions, auth service
 │   │   │   ├── config/         # Environment loading + validation
 │   │   │   ├── db/             # Prisma client and PostgreSQL adapter
@@ -75,19 +96,19 @@ PeopleCore/
 │   │   │   ├── middleware/     # Request ID, auth, tenant, rate limit, errors, 404
 │   │   │   ├── people/         # Employee, department, and job-title services
 │   │   │   ├── rbac/           # Seed, authorization, organization service, audit
-│   │   │   ├── routes/         # Health, readiness, auth, organization, staffing routes
+│   │   │   ├── routes/         # Health, auth, organization, people, attendance routes
 │   │   │   ├── app.ts          # Express application factory
 │   │   │   └── index.ts        # Bootstrap + graceful shutdown
-│   │   └── test/               # Health, auth, environment, organization, employee tests
+│   │   └── test/               # Health, auth, environment, organization, people, attendance tests
 │   └── web/                    # React application
 │       ├── public/
 │       └── src/
 │           ├── auth/           # Provider, hooks, guards
-│           ├── components/     # Shell, forms, organization and people UI, primitives
+│           ├── components/     # Shell, forms, people/attendance UI, primitives
 │           ├── content/        # Planned-page content
 │           ├── hooks/          # System status polling
-│           ├── lib/            # API clients, errors, permissions, navigation
-│           └── pages/          # Auth, overview, organization, people, design, 404
+│           ├── lib/            # API clients, errors, permissions, navigation, attendance helpers
+│           └── pages/          # Auth, overview, organization, people, attendance, design, 404
 ├── packages/
 │   └── shared/                 # Contracts, domain types, Zod utilities
 ├── .github/workflows/ci.yml
@@ -247,30 +268,30 @@ Permissions are global, system-defined definitions. They are grouped by module a
 `<module>.<action>` naming convention. Roles are organization-scoped and grant permissions
 through `RolePermission` rows.
 
-| Module       | Permissions                                                                  |
-| ------------ | ---------------------------------------------------------------------------- |
-| Organization | `organization.view`, `organization.update`                                   |
-| Members      | `members.view`, `members.manage`                                             |
-| Roles        | `roles.view`, `roles.manage`                                                 |
-| Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete` |
-| Departments  | `departments.manage`                                                         |
-| Job titles   | `job_titles.manage`                                                          |
-| Attendance   | `attendance.view`, `attendance.manage`                                       |
-| Leave        | `leave.view`, `leave.manage`                                                 |
-| Payroll      | `payroll.view`, `payroll.manage`                                             |
-| Reports      | `reports.view`                                                               |
+| Module       | Permissions                                                                                |
+| ------------ | ------------------------------------------------------------------------------------------ |
+| Organization | `organization.view`, `organization.update`                                                 |
+| Members      | `members.view`, `members.manage`                                                           |
+| Roles        | `roles.view`, `roles.manage`                                                               |
+| Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete`               |
+| Departments  | `departments.manage`                                                                       |
+| Job titles   | `job_titles.manage`                                                                        |
+| Attendance   | `attendance.view`, `attendance.manage`, `attendance.self_check_in`, `attendance.self_view` |
+| Leave        | `leave.view`, `leave.manage`                                                               |
+| Payroll      | `payroll.view`, `payroll.manage`                                                           |
+| Reports      | `reports.view`                                                                             |
 
 ### Default roles
 
 Every organization receives four immutable system roles. Registration seeds them, and startup
 seeding repairs any organization missing part of the baseline without duplicating grants.
 
-| Role       | Key          | Default permissions                                                                                                                                                                     |
-| ---------- | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owner      | `owner`      | Full catalog                                                                                                                                                                            |
-| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `reports.view` |
-| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, and all attendance, leave, and report permissions. Payroll is excluded.       |
-| Employee   | `employee`   | `organization.view`                                                                                                                                                                     |
+| Role       | Key          | Default permissions                                                                                                                                                                                                                         |
+| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Owner      | `owner`      | Full catalog                                                                                                                                                                                                                                |
+| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `attendance.self_check_in`, `attendance.self_view`, `reports.view` |
+| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, all attendance permissions, all leave permissions, and `reports.view`. Payroll is excluded.                                       |
+| Employee   | `employee`   | `organization.view`, `attendance.self_check_in`, `attendance.self_view`                                                                                                                                                                     |
 
 Custom roles are created inside one organization, may use any non-system key, and can be
 renamed, re-permissioned, or deleted when no membership references them. System roles cannot be
@@ -352,6 +373,65 @@ EMPLOYEE_TERMINATED`.
 - All employee, department, and job-title mutations write their audit event in the same database
   transaction as the change, so a failed write leaves neither the record nor the audit event.
 
+### Attendance management rules
+
+- Every organization has an IANA `timezone` (default `UTC`) that defines its business calendar.
+  Attendance stores `attendanceDate` as a PostgreSQL `date` in that organization-local calendar
+  and all actual check-in/check-out instants as UTC `timestamptz(3)` values. The schedule's own
+  time zone is used to interpret its wall-clock start/end times and to derive weekly offs; the
+  organization time zone defines the attendance date boundary and date filters.
+- Attendance statuses are `PRESENT`, `LATE`, `HALF_DAY`, `ABSENT`, `ON_LEAVE`, `HOLIDAY`, and
+  `WEEKLY_OFF`. Sources are `WEB`, `ADMIN`, and `IMPORT`; only `WEB` and `ADMIN` are created by
+  this phase's endpoints. `ABSENT` is reserved for administrative or imported no-show records and
+  is never derived from a completed check-in/check-out pair.
+- A unique constraint on `(organizationId, employeeId, attendanceDate)` enforces one record per
+  employee per organization-local date. Check-in and check-out run under a transaction-scoped
+  organization advisory lock, so concurrent duplicate attempts resolve to one success and one
+  stable `409` conflict rather than two records.
+- Self check-in requires a linked employee profile with an active organization membership and an
+  `ACTIVE` or `ON_LEAVE` employment status. It is rejected for terminated employees, before the
+  joining date, after the employment end date, without an effective schedule, on holidays and
+  weekly offs unless the policy allows it, and when an open record already exists. Cross-tenant
+  employee or schedule identifiers return `404`/`409` without leaking records.
+- A check-in creates an open record and derives `PRESENT` or `LATE` from the schedule's local
+  start time plus its grace period. Check-out requires an existing check-in, must be later than
+  the check-in, and derives worked minutes as elapsed minutes minus the configured break (clipped
+  at zero). A completed day below the full-day threshold is `HALF_DAY`; a completed day at or
+  above the threshold is `PRESENT`, promoted to `LATE` when applicable. A missing checkout leaves
+  the record open with zero worked minutes and no status rewrite.
+- Work schedules define a name, IANA time zone, working weekdays, start/end wall-clock times,
+  break minutes, grace minutes, and an active flag. Schedule names are unique per organization.
+  Schedule edits affect future calculations only; existing attendance records keep their stored
+  minutes, status, and schedule reference.
+- Schedule assignments are effective-dated. `effectiveFrom` and `effectiveTo` are inclusive
+  organization-local dates; an open-ended assignment has no end date. Assignments may not overlap
+  for one employee, may not start before the joining date, and may not extend beyond the
+  employment end date. Terminated employees cannot receive new assignments. Partial unique
+  indexes guarantee at most one open assignment per employee.
+- A schedule can be deactivated only when it has no current or future assignments; historical
+  assignments and attendance remain readable. Deactivation never recalculates history, and an
+  inactive schedule cannot receive new assignments.
+- Holidays are organization-scoped calendar dates with a name, optional description, and optional
+  department scope. An organization-wide holiday applies to everyone; a department-scoped holiday
+  applies only to employees in that department. Duplicate dates are rejected for the same scope,
+  and an organization-wide date conflicts with every department scope while two different
+  departments may each observe the same date. Holidays are entered manually; there is no external
+  public-holiday API.
+- The attendance policy stores `fullDayMinutes` (default 480), `halfDayMinutes` (default 240), and
+  `allowSelfCheckInOnNonWorkingDays` (default false). Half-day must not exceed full-day. Policy and
+  threshold changes affect future calculations; historical records are not rewritten.
+- Corrections retain the original values as a JSON snapshot and a proposed snapshot. A request
+  requires a reason, may only target an existing record in the same organization, may only be
+  created by an `attendance.manage` actor or the employee who owns the record, and may only have
+  one pending request per attendance record. Proposed times must fall on the record's
+  organization-local date, and a proposed checkout requires a proposed check-in before it.
+- Only an actor with `attendance.manage` can approve or reject, the reviewer cannot be the
+  requester, and only a `PENDING` correction can transition. Approval recomputes status, worked,
+  break, and late minutes through the same centralized rules engine using the schedule effective
+  on the attendance date; rejection leaves the original record unchanged. Reviewer identity,
+  decision timestamps, review note, and both snapshots are retained. Every decision and the
+  resulting record update are written in one transaction with the audit event.
+
 ### Audit log
 
 `AuditLog` is append-only through the application. It records the actor user, organization,
@@ -374,6 +454,20 @@ session tokens, or password material are stored. Recorded actions:
 - `JOB_TITLE_CREATED`
 - `JOB_TITLE_UPDATED`
 - `JOB_TITLE_STATUS_CHANGED`
+- `ATTENDANCE_RECORDED`
+- `ATTENDANCE_CHECKED_IN`
+- `ATTENDANCE_CHECKED_OUT`
+- `ATTENDANCE_CORRECTION_REQUESTED`
+- `ATTENDANCE_CORRECTION_APPROVED`
+- `ATTENDANCE_CORRECTION_REJECTED`
+- `ATTENDANCE_POLICY_UPDATED`
+- `WORK_SCHEDULE_CREATED`
+- `WORK_SCHEDULE_UPDATED`
+- `WORK_SCHEDULE_STATUS_CHANGED`
+- `SCHEDULE_ASSIGNED`
+- `SCHEDULE_ASSIGNMENT_ENDED`
+- `HOLIDAY_CREATED`
+- `HOLIDAY_UPDATED`
 
 There is intentionally no audit read endpoint in this phase; records are queryable directly in
 the database for operations and future reporting.
@@ -638,44 +732,202 @@ DEPARTMENT_INACTIVE`, `409 JOB_TITLE_INACTIVE` — inactive structure referenced
 - `409 EMPLOYEE_USER_INVALID` — login missing an active membership or already linked.
 - `422 VALIDATION_ERROR` — invalid dates, pagination, sort key, enum value, or payload shape.
 
+### Attendance management
+
+All attendance routes are mounted under `/api/organizations/current/attendance` and are scoped
+to the active organization derived from the session. A schedule, holiday, record, correction, or
+employee identifier from another tenant returns `404 NOT_FOUND`. `attendance.view` and
+`attendance.manage` route guards accept either management permission where noted; self-service
+routes require `attendance.self_view` or `attendance.self_check_in`. The self endpoints never
+accept an employee identifier; the server resolves the linked employee from the authenticated
+user.
+
+| Method  | Path                                                   | Permission                               | Purpose                                                               |
+| ------- | ------------------------------------------------------ | ---------------------------------------- | --------------------------------------------------------------------- |
+| `GET`   | `/me/today`                                            | `attendance.self_view` / `self_check_in` | Today's date, schedule, holiday, weekly-off, and check-in eligibility |
+| `POST`  | `/me/check-in`                                         | `attendance.self_check_in`               | Start a self-service record                                           |
+| `POST`  | `/me/check-out`                                        | `attendance.self_check_in`               | Complete the open self-service record                                 |
+| `GET`   | `/me/records`                                          | `attendance.self_view` / `self_check_in` | Own attendance history                                                |
+| `GET`   | `/me/corrections`                                      | `attendance.self_view` / `self_check_in` | Own correction requests                                               |
+| `GET`   | `/records`                                             | `attendance.view`                        | Filter, search, sort, and paginate records                            |
+| `POST`  | `/records`                                             | `attendance.manage`                      | Create an admin record                                                |
+| `GET`   | `/records/:recordId`                                   | `attendance.view` / `manage`             | Record detail                                                         |
+| `POST`  | `/records/:recordId/corrections`                       | `attendance.self_view` / `manage`        | Request a correction                                                  |
+| `GET`   | `/summary`                                             | `attendance.view`                        | Status counts and minute totals                                       |
+| `GET`   | `/daily`                                               | `attendance.view`                        | Daily table for one organization-local date                           |
+| `GET`   | `/missing-checkouts`                                   | `attendance.view`                        | Open records as of a date                                             |
+| `GET`   | `/employees`                                           | `attendance.view` / `manage`             | Employee directory for assignments                                    |
+| `GET`   | `/employees/:employeeId`                               | `attendance.view` / `manage`             | Employee attendance profile and assignments                           |
+| `GET`   | `/schedules`                                           | `attendance.view` / `manage`             | Schedule directory with assignment counts                             |
+| `POST`  | `/schedules`                                           | `attendance.manage`                      | Create a schedule                                                     |
+| `GET`   | `/schedules/:scheduleId`                               | `attendance.view` / `manage`             | Schedule detail with assignment history                               |
+| `PATCH` | `/schedules/:scheduleId`                               | `attendance.manage`                      | Update schedule fields                                                |
+| `POST`  | `/schedules/:scheduleId/status`                        | `attendance.manage`                      | Activate or deactivate                                                |
+| `GET`   | `/schedules/:scheduleId/assignments`                   | `attendance.view` / `manage`             | Assignment history                                                    |
+| `POST`  | `/schedules/:scheduleId/assignments`                   | `attendance.manage`                      | Assign an employee effective from a date                              |
+| `POST`  | `/schedules/:scheduleId/assignments/:assignmentId/end` | `attendance.manage`                      | Set an inclusive end date                                             |
+| `GET`   | `/holidays`                                            | `attendance.view` / `manage`             | List holidays in a date range                                         |
+| `POST`  | `/holidays`                                            | `attendance.manage`                      | Create an organization or department holiday                          |
+| `GET`   | `/holidays/:holidayId`                                 | `attendance.view` / `manage`             | Holiday detail                                                        |
+| `PATCH` | `/holidays/:holidayId`                                 | `attendance.manage`                      | Update holiday fields                                                 |
+| `GET`   | `/policy`                                              | `attendance.view` / `manage`             | Read the organization attendance policy                               |
+| `PATCH` | `/policy`                                              | `attendance.manage`                      | Update thresholds and self-service policy                             |
+| `GET`   | `/corrections`                                         | `attendance.manage`                      | Correction inbox                                                      |
+| `GET`   | `/corrections/:correctionId`                           | `attendance.view` / `manage`             | Correction detail (self requesters may read their own)                |
+| `POST`  | `/corrections/:correctionId/approve`                   | `attendance.manage`                      | Approve and apply the proposed values                                 |
+| `POST`  | `/corrections/:correctionId/reject`                    | `attendance.manage`                      | Reject and retain the original record                                 |
+
+Record listing accepts `from`, `to`, `employeeId`, `departmentId`, `status`, `search`, `sortBy`
+(`attendanceDate`, `checkInAt`, `employeeName`, `status`), `sortDirection`, `page`, and
+`pageSize` (1–100). `daily` requires `date` and accepts `departmentId`, `status`, `search`,
+`page`, and `pageSize`. `summary` requires `from` and `to`. `missing-checkouts` accepts `asOf`,
+`employeeId`, and `departmentId`. Holiday listing accepts `from`, `to`, and `departmentId`.
+Correction listing accepts `status` and `employeeId`. All list responses include
+`{ page, pageSize, total, totalPages }`.
+
+Admin record creation accepts:
+
+```json
+{
+  "employeeId": "…",
+  "attendanceDate": "2026-05-04",
+  "checkInAt": "2026-05-04T03:30:00.000Z",
+  "checkOutAt": "2026-05-04T12:30:00.000Z",
+  "source": "ADMIN",
+  "status": "PRESENT",
+  "notes": "Regularized by HR"
+}
+```
+
+`status` is optional; when omitted the rules engine derives it from the day kind and times. Admin
+records may represent non-working days (`HOLIDAY`, `WEEKLY_OFF`, `ON_LEAVE`, `ABSENT`) and must not
+duplicate an existing employee/date record.
+
+Schedule create/update accepts:
+
+```json
+{
+  "name": "Standard day shift",
+  "description": "Monday to Friday, London hours",
+  "timezone": "Europe/London",
+  "workingDays": [1, 2, 3, 4, 5],
+  "startTime": "09:00",
+  "endTime": "18:00",
+  "breakMinutes": 60,
+  "graceMinutes": 10
+}
+```
+
+Working days use ISO weekday numbers (`1` = Monday, `7` = Sunday). Schedule status accepts
+`{ "isActive": true | false }`. Assignment create accepts
+`{ "employeeId": "…", "effectiveFrom": "2026-05-01", "effectiveTo": null }`; ending accepts
+`{ "effectiveTo": "2026-06-30" }`.
+
+Holiday create/update accepts `{ "name": "Founders' Day", "date": "2026-06-01",
+"departmentId": null, "description": "Optional context" }`. Policy updates accept any subset of
+`fullDayMinutes`, `halfDayMinutes`, and `allowSelfCheckInOnNonWorkingDays`.
+
+Correction requests accept the proposed snapshot and a required reason:
+
+```json
+{
+  "checkInAt": "2026-05-04T03:30:00.000Z",
+  "checkOutAt": "2026-05-04T13:00:00.000Z",
+  "status": "PRESENT",
+  "notes": null,
+  "reason": "The employee forgot to check out at the end of the shift."
+}
+```
+
+Review decisions accept an optional `{ "reviewNote": "Verified with the team lead." }`.
+
+Common Phase 5 failures:
+
+- `409 ATTENDANCE_ALREADY_RECORDED`, `409 ATTENDANCE_DUPLICATE_CHECK_IN` — a record or check-in
+  already exists for the employee/date.
+- `409 ATTENDANCE_ALREADY_CHECKED_OUT`, `409 ATTENDANCE_NOT_CHECKED_IN`,
+  `409 ATTENDANCE_INVALID_TIME_RANGE` — invalid check-out transition.
+- `409 ATTENDANCE_DATE_MISMATCH` — proposed times do not fall on the record's local date.
+- `409 ATTENDANCE_EMPLOYEE_TERMINATED`, `409 ATTENDANCE_BEFORE_JOINING_DATE`,
+  `409 ATTENDANCE_AFTER_EMPLOYMENT_END` — employee lifecycle boundary.
+- `409 ATTENDANCE_NO_SCHEDULE`, `409 ATTENDANCE_NON_WORKING_DAY` — schedule or day eligibility.
+- `409 ATTENDANCE_SELF_NOT_LINKED`, `403 ATTENDANCE_SELF_ACCESS_DENIED` — self-service access.
+- `409 ATTENDANCE_OPEN_RECORD` — an open session blocks the requested change.
+- `409 ATTENDANCE_CORRECTION_PENDING_EXISTS`, `409 ATTENDANCE_CORRECTION_NOT_PENDING`,
+  `409 ATTENDANCE_CORRECTION_UNCHANGED` — correction state conflicts.
+- `409 ATTENDANCE_SELF_APPROVAL` — the requester attempted to review their own correction.
+- `409 SCHEDULE_NAME_IN_USE`, `409 SCHEDULE_IN_USE`, `409 SCHEDULE_INACTIVE` — schedule conflict.
+- `409 SCHEDULE_ASSIGNMENT_OVERLAP`, `409 SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE`,
+  `409 SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT`, `409 SCHEDULE_ASSIGNMENT_ALREADY_ENDED` —
+  assignment conflict.
+- `409 HOLIDAY_DATE_IN_USE` — duplicate holiday for the same date and scope.
+- `422 VALIDATION_ERROR` — invalid date, time zone, working day, threshold, enum, or pagination.
+
 ### Error codes
 
-| Code                            | Typical status | Meaning                                                 |
-| ------------------------------- | -------------- | ------------------------------------------------------- |
-| `VALIDATION_ERROR`              | 422            | Shared Zod validation failed                            |
-| `BAD_REQUEST`                   | 400            | Malformed JSON or request                               |
-| `UNAUTHENTICATED`               | 401            | Missing, expired, or revoked session                    |
-| `FORBIDDEN`                     | 403            | Missing permission, membership, or active organization  |
-| `PERMISSION_ESCALATION`         | 403            | Requested permissions exceed the actor's set            |
-| `INVALID_CREDENTIALS`           | 401            | Generic email/password failure                          |
-| `EMAIL_IN_USE`                  | 409            | Email already belongs to an account                     |
-| `ORGANIZATION_SLUG_IN_USE`      | 409            | Organization slug already exists                        |
-| `ROLE_KEY_IN_USE`               | 409            | Role key already exists in the organization             |
-| `ROLE_IN_USE`                   | 409            | Role is still assigned to memberships                   |
-| `SYSTEM_ROLE_PROTECTED`         | 409            | System role cannot be changed or deleted                |
-| `LAST_OWNER_PROTECTED`          | 409            | Last active owner cannot be removed or demoted          |
-| `WORK_EMAIL_IN_USE`             | 409            | Work email already used in the organization             |
-| `EMPLOYEE_NUMBER_CONFLICT`      | 409            | Generated employee number collided; retry               |
-| `EMPLOYEE_SELF_MANAGER`         | 409            | Employee cannot report to themselves                    |
-| `EMPLOYEE_MANAGER_CYCLE`        | 409            | Reporting line would contain a cycle                    |
-| `EMPLOYEE_MANAGER_INACTIVE`     | 409            | Reporting manager is terminated                         |
-| `EMPLOYEE_DEPARTMENT_INACTIVE`  | 409            | Referenced department is inactive                       |
-| `EMPLOYEE_JOB_TITLE_INACTIVE`   | 409            | Referenced job title is inactive                        |
-| `EMPLOYEE_TERMINATED`           | 409            | Employee is already terminated                          |
-| `EMPLOYEE_TERMINATED_READ_ONLY` | 409            | Terminated employee record cannot be edited             |
-| `EMPLOYEE_NOT_TERMINATED`       | 409            | Only terminated employees can be restored               |
-| `EMPLOYEE_DATE_RANGE_INVALID`   | 409            | Employment end date precedes the joining date           |
-| `EMPLOYEE_USER_INVALID`         | 409            | Login is not an active member or is already linked      |
-| `DEPARTMENT_CODE_IN_USE`        | 409            | Department code already exists                          |
-| `DEPARTMENT_IN_USE`             | 409            | Department still has active employees                   |
-| `DEPARTMENT_INACTIVE`           | 409            | Department is inactive                                  |
-| `JOB_TITLE_CODE_IN_USE`         | 409            | Job-title code already exists                           |
-| `JOB_TITLE_IN_USE`              | 409            | Job title still has active employees                    |
-| `JOB_TITLE_INACTIVE`            | 409            | Job title is inactive                                   |
-| `RATE_LIMITED`                  | 429            | Login rate limit exceeded                               |
-| `NOT_FOUND`                     | 404            | Route, member, or role not found in the resolved tenant |
-| `SERVICE_NOT_READY`             | 503            | Readiness check failed                                  |
-| `INTERNAL_ERROR`                | 500            | Safe unexpected-error response                          |
+| Code                                     | Typical status | Meaning                                                 |
+| ---------------------------------------- | -------------- | ------------------------------------------------------- |
+| `VALIDATION_ERROR`                       | 422            | Shared Zod validation failed                            |
+| `BAD_REQUEST`                            | 400            | Malformed JSON or request                               |
+| `UNAUTHENTICATED`                        | 401            | Missing, expired, or revoked session                    |
+| `FORBIDDEN`                              | 403            | Missing permission, membership, or active organization  |
+| `PERMISSION_ESCALATION`                  | 403            | Requested permissions exceed the actor's set            |
+| `INVALID_CREDENTIALS`                    | 401            | Generic email/password failure                          |
+| `EMAIL_IN_USE`                           | 409            | Email already belongs to an account                     |
+| `ORGANIZATION_SLUG_IN_USE`               | 409            | Organization slug already exists                        |
+| `ROLE_KEY_IN_USE`                        | 409            | Role key already exists in the organization             |
+| `ROLE_IN_USE`                            | 409            | Role is still assigned to memberships                   |
+| `SYSTEM_ROLE_PROTECTED`                  | 409            | System role cannot be changed or deleted                |
+| `LAST_OWNER_PROTECTED`                   | 409            | Last active owner cannot be removed or demoted          |
+| `WORK_EMAIL_IN_USE`                      | 409            | Work email already used in the organization             |
+| `EMPLOYEE_NUMBER_CONFLICT`               | 409            | Generated employee number collided; retry               |
+| `EMPLOYEE_SELF_MANAGER`                  | 409            | Employee cannot report to themselves                    |
+| `EMPLOYEE_MANAGER_CYCLE`                 | 409            | Reporting line would contain a cycle                    |
+| `EMPLOYEE_MANAGER_INACTIVE`              | 409            | Reporting manager is terminated                         |
+| `EMPLOYEE_DEPARTMENT_INACTIVE`           | 409            | Referenced department is inactive                       |
+| `EMPLOYEE_JOB_TITLE_INACTIVE`            | 409            | Referenced job title is inactive                        |
+| `EMPLOYEE_TERMINATED`                    | 409            | Employee is already terminated                          |
+| `EMPLOYEE_TERMINATED_READ_ONLY`          | 409            | Terminated employee record cannot be edited             |
+| `EMPLOYEE_NOT_TERMINATED`                | 409            | Only terminated employees can be restored               |
+| `EMPLOYEE_DATE_RANGE_INVALID`            | 409            | Employment end date precedes the joining date           |
+| `EMPLOYEE_USER_INVALID`                  | 409            | Login is not an active member or is already linked      |
+| `DEPARTMENT_CODE_IN_USE`                 | 409            | Department code already exists                          |
+| `DEPARTMENT_IN_USE`                      | 409            | Department still has active employees                   |
+| `DEPARTMENT_INACTIVE`                    | 409            | Department is inactive                                  |
+| `JOB_TITLE_CODE_IN_USE`                  | 409            | Job-title code already exists                           |
+| `JOB_TITLE_IN_USE`                       | 409            | Job title still has active employees                    |
+| `JOB_TITLE_INACTIVE`                     | 409            | Job title is inactive                                   |
+| `ATTENDANCE_ALREADY_RECORDED`            | 409            | Attendance already exists for the employee/date         |
+| `ATTENDANCE_DUPLICATE_CHECK_IN`          | 409            | An attendance record is already open or recorded        |
+| `ATTENDANCE_ALREADY_CHECKED_OUT`         | 409            | The record is already checked out                       |
+| `ATTENDANCE_NOT_CHECKED_IN`              | 409            | Check-out requires an open check-in                     |
+| `ATTENDANCE_OPEN_RECORD`                 | 409            | An open record blocks the requested operation           |
+| `ATTENDANCE_INVALID_TIME_RANGE`          | 409            | Check-out is not after check-in                         |
+| `ATTENDANCE_DATE_MISMATCH`               | 409            | Times do not fall on the attendance date                |
+| `ATTENDANCE_EMPLOYEE_TERMINATED`         | 409            | Terminated employees cannot record attendance           |
+| `ATTENDANCE_BEFORE_JOINING_DATE`         | 409            | Attendance predates the joining date                    |
+| `ATTENDANCE_AFTER_EMPLOYMENT_END`        | 409            | Attendance follows the employment end date              |
+| `ATTENDANCE_NO_SCHEDULE`                 | 409            | No schedule is effective for the employee/date          |
+| `ATTENDANCE_NON_WORKING_DAY`             | 409            | Self check-in is disabled on this non-working day       |
+| `ATTENDANCE_SELF_NOT_LINKED`             | 409            | The actor has no linked employee profile                |
+| `ATTENDANCE_SELF_ACCESS_DENIED`          | 403            | The actor attempted to access another employee's record |
+| `ATTENDANCE_POLICY_INVALID`              | 409            | Attendance policy thresholds are invalid                |
+| `ATTENDANCE_CORRECTION_PENDING_EXISTS`   | 409            | A pending correction already exists for the record      |
+| `ATTENDANCE_CORRECTION_NOT_PENDING`      | 409            | Only pending corrections can be reviewed                |
+| `ATTENDANCE_CORRECTION_UNCHANGED`        | 409            | Proposed values match the current record                |
+| `ATTENDANCE_SELF_APPROVAL`               | 409            | Reviewers cannot approve their own correction           |
+| `SCHEDULE_NAME_IN_USE`                   | 409            | Schedule name already exists in the organization        |
+| `SCHEDULE_IN_USE`                        | 409            | Current or future assignments block deactivation        |
+| `SCHEDULE_INACTIVE`                      | 409            | Inactive schedules cannot receive assignments           |
+| `SCHEDULE_ASSIGNMENT_OVERLAP`            | 409            | Assignment dates overlap an existing assignment         |
+| `SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE` | 409            | Assignment end precedes its start                       |
+| `SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT` | 409            | Assignment falls outside employment dates               |
+| `SCHEDULE_ASSIGNMENT_ALREADY_ENDED`      | 409            | Assignment already has an end date                      |
+| `HOLIDAY_DATE_IN_USE`                    | 409            | Duplicate holiday for the same date and scope           |
+| `RATE_LIMITED`                           | 429            | Login rate limit exceeded                               |
+| `NOT_FOUND`                              | 404            | Route, member, or role not found in the resolved tenant |
+| `SERVICE_NOT_READY`                      | 503            | Readiness check failed                                  |
+| `INTERNAL_ERROR`                         | 500            | Safe unexpected-error response                          |
 
 ### Operational behavior
 
@@ -694,23 +946,32 @@ DEPARTMENT_INACTIVE`, `409 JOB_TITLE_INACTIVE` — inactive structure referenced
 Schema: `apps/server/prisma/schema.prisma`. Connection URLs live in `prisma.config.ts`, as
 required by Prisma 7.
 
-| Model                   | Purpose                                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| `Organization`          | Tenant boundary. Unique slug, timestamps.                                                               |
-| `User`                  | Global identity with unique email, names, and Argon2id `passwordHash`.                                  |
-| `Session`               | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.   |
-| `Membership`            | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.       |
-| `Role`                  | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.              |
-| `Permission`            | Global permission definition keyed by the catalog key.                                                  |
-| `RolePermission`        | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                        |
-| `AuditLog`              | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata.  |
-| `Department`            | Organization-scoped structure record; unique per `(organizationId, code)`; optional employee head.      |
-| `JobTitle`              | Organization-scoped title; optional department; unique per `(organizationId, code)`.                    |
-| `Employee`              | Employment record separate from `User`; unique number, work email, and optional login per organization. |
-| `EmployeeNumberCounter` | Per-organization monotonic counter used to allocate `EMP-####` numbers atomically.                      |
-| `MembershipStatus`      | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
-| `EmploymentType`        | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
-| `EmploymentStatus`      | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
+| Model                        | Purpose                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Organization`               | Tenant boundary. Unique slug, IANA time zone, timestamps.                                               |
+| `User`                       | Global identity with unique email, names, and Argon2id `passwordHash`.                                  |
+| `Session`                    | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.   |
+| `Membership`                 | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.       |
+| `Role`                       | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.              |
+| `Permission`                 | Global permission definition keyed by the catalog key.                                                  |
+| `RolePermission`             | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                        |
+| `AuditLog`                   | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata.  |
+| `Department`                 | Organization-scoped structure record; unique per `(organizationId, code)`; optional employee head.      |
+| `JobTitle`                   | Organization-scoped title; optional department; unique per `(organizationId, code)`.                    |
+| `Employee`                   | Employment record separate from `User`; unique number, work email, and optional login per organization. |
+| `EmployeeNumberCounter`      | Per-organization monotonic counter used to allocate `EMP-####` numbers atomically.                      |
+| `WorkSchedule`               | Organization-scoped named schedule with time zone, working days, hours, break, grace, and active flag.  |
+| `EmployeeScheduleAssignment` | Effective-dated assignment of a schedule to an employee; inclusive dates; one open assignment max.      |
+| `Holiday`                    | Organization-scoped calendar date with optional department scope and duplicate-date protection.         |
+| `AttendancePolicy`           | One row per organization: full-day/half-day thresholds and non-working-day self check-in policy.        |
+| `AttendanceRecord`           | One employee record per organization-local date with UTC instants and derived minutes/status.           |
+| `AttendanceCorrection`       | Proposed change to a record with original/proposed snapshots, reason, decision, and reviewer.           |
+| `MembershipStatus`           | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
+| `EmploymentType`             | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
+| `EmploymentStatus`           | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
+| `AttendanceStatus`           | `PRESENT`, `LATE`, `HALF_DAY`, `ABSENT`, `ON_LEAVE`, `HOLIDAY`, `WEEKLY_OFF`.                           |
+| `AttendanceSource`           | `WEB`, `ADMIN`, `IMPORT`.                                                                               |
+| `AttendanceCorrectionStatus` | `PENDING`, `APPROVED`, `REJECTED`.                                                                      |
 
 Design decisions:
 
@@ -741,7 +1002,31 @@ Design decisions:
   guard against abnormal collisions.
 - Employee dates use PostgreSQL `date`; record timestamps use `timestamptz(3)` with
   database-generated UUIDs.
+- `organizations.timezone` stores the IANA business time zone. `work_schedules` additionally carry
+  their own IANA time zone for interpreting wall-clock hours. Attendance `attendanceDate` values
+  are `date`; check-in/check-out instants are `timestamptz(3)`.
+- `attendance_records` has a unique constraint on `(organizationId, employeeId, attendanceDate)`.
+  A partial unique index enforces at most one open schedule assignment per employee, a partial
+  unique index enforces one pending correction per attendance record, and a partial index supports
+  missing-checkout scans.
+- `attendance_records.scheduleId` references the schedule used when the record was created.
+  Schedule edits and deactivation never cascade into historical records; `ON DELETE RESTRICT`
+  protects a referenced schedule.
+- `attendance_policies` is keyed by `organizationId` and seeded with 480 full-day minutes, 240
+  half-day minutes, and non-working-day self check-in disabled. Database CHECK constraints enforce
+  non-negative minutes and half-day not exceeding full-day.
+- `holidays.departmentId` is nullable for organization-wide dates and uses `ON DELETE RESTRICT`.
+  Partial unique indexes prevent duplicate organization-wide dates and duplicate dates within one
+  department while still allowing different departments to share a date.
+- `attendance_corrections` stores immutable `originalValues` and `proposedValues` JSON snapshots,
+  the requester, reviewer, reason, review note, and decision timestamps. Corrections cascade only
+  with their attendance record.
+- The Phase 5 migration is `20261117191029_add_attendance_management`; it adds the enums, tables,
+  organization time zone, constraints, indexes, policy backfill, and idempotent permission grants.
 - Timestamps use `timestamptz(3)`; IDs are database-generated UUIDs (`gen_random_uuid()`).
+- The `@prisma/adapter-pg` pool pins every database session to `UTC` so timestamp parameters and
+  results are never reinterpreted through a server-local time zone. This is required for UTC storage
+  on PostgreSQL installations whose default session time zone is not UTC.
 - The Phase 2 migration adds `passwordHash` safely for legacy rows by assigning an unusable
   placeholder before enforcing `NOT NULL`. Phase 1 had no account-creation path, so such rows
   are not expected; any legacy user would need a future password-reset flow.
@@ -750,26 +1035,36 @@ Design decisions:
 
 Routes:
 
-| Route                                 | Access             | Purpose                                                         |
-| ------------------------------------- | ------------------ | --------------------------------------------------------------- |
-| `/login`                              | Public only        | Sign in, password visibility toggle, generic errors             |
-| `/register`                           | Public only        | Create account, organization, roles, and owner membership       |
-| `/`                                   | Authenticated      | Overview with live readiness, active role, and access summary   |
-| `/people`                             | `employees.view`   | Employee directory with search, filters, sort, and pagination   |
-| `/people/new`                         | `employees.create` | Create an employee record                                       |
-| `/people/:employeeId`                 | `employees.view`   | Employee profile, lifecycle actions, and metadata               |
-| `/people/:employeeId/edit`            | `employees.update` | Edit an active or on-leave employee                             |
-| `/people/departments`                 | `employees.view`   | Department directory; mutations need `departments.manage`       |
-| `/people/job-titles`                  | `employees.view`   | Job-title directory; mutations need `job_titles.manage`         |
-| `/organization`                       | Authenticated      | Organization overview, access snapshot, and counts              |
-| `/organization/settings`              | Authenticated      | Organization identity; editable with `organization.update`      |
-| `/organization/members`               | `members.view`     | Member directory with search                                    |
-| `/organization/members/:membershipId` | `members.view`     | Member detail, effective permissions, role assignment, removal  |
-| `/organization/roles`                 | `roles.view`       | System and custom role catalog                                  |
-| `/organization/roles/new`             | `roles.manage`     | Create a custom role with the permission editor                 |
-| `/organization/roles/:roleId`         | `roles.view`       | Role detail; editable with `roles.manage` and sufficient access |
-| `/design`                             | Authenticated      | Living design-system reference                                  |
-| `*`                                   | Authenticated      | Branded 404                                                     |
+| Route                                   | Access                                   | Purpose                                                           |
+| --------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- |
+| `/login`                                | Public only                              | Sign in, password visibility toggle, generic errors               |
+| `/register`                             | Public only                              | Create account, organization, roles, and owner membership         |
+| `/`                                     | Authenticated                            | Overview with live readiness, active role, and access summary     |
+| `/people`                               | `employees.view`                         | Employee directory with search, filters, sort, and pagination     |
+| `/people/new`                           | `employees.create`                       | Create an employee record                                         |
+| `/people/:employeeId`                   | `employees.view`                         | Employee profile, lifecycle actions, and metadata                 |
+| `/people/:employeeId/edit`              | `employees.update`                       | Edit an active or on-leave employee                               |
+| `/people/departments`                   | `employees.view`                         | Department directory; mutations need `departments.manage`         |
+| `/people/job-titles`                    | `employees.view`                         | Job-title directory; mutations need `job_titles.manage`           |
+| `/attendance`                           | Attendance access                        | Today, self check-in/out, daily table, summary, and open sessions |
+| `/attendance/history`                   | `attendance.self_view` / `self_check_in` | Personal history and correction requests                          |
+| `/attendance/records/:recordId`         | `attendance.view` / `manage`             | Record detail and correction request                              |
+| `/attendance/employees/:employeeId`     | `attendance.view` / `manage`             | Employee history, assignments, admin record creation              |
+| `/attendance/schedules`                 | `attendance.view` / `manage`             | Schedule directory; mutations need `attendance.manage`            |
+| `/attendance/schedules/:scheduleId`     | `attendance.view` / `manage`             | Schedule editor, status, and assignments                          |
+| `/attendance/holidays`                  | `attendance.view` / `manage`             | Holiday calendar; mutations need `attendance.manage`              |
+| `/attendance/corrections`               | `attendance.manage`                      | Correction inbox with status filter and pagination                |
+| `/attendance/corrections/:correctionId` | `attendance.view` / `manage`             | Correction detail and review decision                             |
+| `/attendance/policy`                    | `attendance.manage`                      | Attendance thresholds and self-service policy                     |
+| `/organization`                         | Authenticated                            | Organization overview, access snapshot, and counts                |
+| `/organization/settings`                | Authenticated                            | Organization identity; editable with `organization.update`        |
+| `/organization/members`                 | `members.view`                           | Member directory with search                                      |
+| `/organization/members/:membershipId`   | `members.view`                           | Member detail, effective permissions, role assignment, removal    |
+| `/organization/roles`                   | `roles.view`                             | System and custom role catalog                                    |
+| `/organization/roles/new`               | `roles.manage`                           | Create a custom role with the permission editor                   |
+| `/organization/roles/:roleId`           | `roles.view`                             | Role detail; editable with `roles.manage` and sufficient access   |
+| `/design`                               | Authenticated                            | Living design-system reference                                    |
+| `*`                                     | Authenticated                            | Branded 404                                                       |
 
 Behavior:
 
@@ -800,6 +1095,28 @@ Behavior:
   explain why. Inactive records stay visible for history, and reactivation is a single action.
 - Actors without `departments.manage` or `job_titles.manage` see read-only directories with an
   explanation rather than disabled controls alone.
+- The Attendance area shares a layout with the organization time zone visible on every screen.
+  The overview offers self check-in/out when the actor has self-service permissions, shows the
+  daily table, summary counts, and open sessions, and links into schedules, holidays,
+  corrections, and policy according to permission.
+- Attendance date filters, timestamps, holiday dates, and schedule hours render in the
+  organization time zone; UTC instants from the API are never interpreted with the browser's
+  local zone.
+- The schedule directory and detail editor validate the shared schedule contract, show working
+  days, and manage assignment history and inclusive end dates through confirmation dialogs.
+  Deactivation is confirmed and blocked by the server while current or future assignments exist.
+- The holiday calendar is month-based with previous/next navigation, inline create/edit, optional
+  department scope, and server-side duplicate-date errors surfaced in the form.
+- The correction inbox filters by status and paginates; the detail view compares original and
+  proposed snapshots, shows the current record, and offers approve/reject with an optional review
+  note. Self requesters see the outcome in personal history rather than the management detail
+  route.
+- The employee attendance screen combines summary totals, a date-ranged record table, schedule
+  assignment history, recent corrections, and an administrator record form. Attendance forms
+  validate locally before submission and surface field-level API errors.
+- Attendance loading, empty, error, and retry states are explicit; destructive or state-changing
+  attendance actions use confirmation dialogs and accessible toasts; layouts remain responsive
+  down to small screens.
 - Role assignment disables roles the actor cannot grant and explains why. The permission
   editor disables permissions outside the actor's set and provides per-module select-all.
 - Destructive actions (member removal, role deletion) require confirmation, display server
@@ -869,8 +1186,22 @@ Coverage includes:
   manager clearing on restore.
 - Cross-tenant access to employee, department, and job-title IDs returning `404` without leaks.
 - Rollback of employee and structural writes when validation, audit, or database constraints fail.
+- Attendance lifecycle: self check-in/check-out, grace-period lateness, break-adjusted worked
+  minutes, full-day and half-day derivation, duplicate check-in, invalid check-out, missing
+  checkout, and concurrent check-in under the organization lock.
+- Effective-dated schedule lookup, schedule assignment overlap and employment-boundary validation,
+  safe deactivation with current/future assignments, and historical preservation after edits.
+- Organization time zone boundaries (including UTC offsets that cross midnight), holidays,
+  department-scoped holidays, weekly offs, duplicate holiday dates, and non-working-day check-in
+  policy.
+- Terminated and pre-joining attendance rejection, cross-tenant attendance access, permission
+  gates for self and management routes, and self-service ownership checks.
+- Correction request, approval, rejection, unchanged values, pending uniqueness, self-approval
+  rejection, transactional rollback, reviewer/timestamp retention, and audit events.
 - Frontend permission grouping, escalation checks, role-key derivation, navigation filtering,
   and API error mapping.
+- Deterministic clock and timezone-aware integration fixtures; DB-backed suites run serially and
+  reset attendance tables before organization/employee cleanup.
 
 ### API smoke test
 
@@ -931,9 +1262,87 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/cur
 Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/employees/$($employee.data.employee.id)/restore" `
   -ContentType 'application/json' -Body '{}' -WebSession $session
 
+# Phase 5: organization time zone, schedule, assignment, holiday, and policy
+Invoke-RestMethod -Method Patch -Uri http://localhost:4000/api/organizations/current `
+  -ContentType 'application/json' -Body '{"timezone":"Asia/Kolkata"}' -WebSession $session
+
+$scheduleBody = @{
+  name = 'Standard day shift'
+  timezone = 'Asia/Kolkata'
+  workingDays = @(1, 2, 3, 4, 5)
+  startTime = '09:00'
+  endTime = '18:00'
+  breakMinutes = 60
+  graceMinutes = 10
+} | ConvertTo-Json
+$schedule = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/attendance/schedules `
+  -ContentType 'application/json' -Body $scheduleBody -WebSession $session
+
+$assignment = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/attendance/schedules/$($schedule.data.schedule.id)/assignments" `
+  -ContentType 'application/json' `
+  -Body (@{ employeeId = $employee.data.employee.id; effectiveFrom = '2026-05-01'; effectiveTo = $null } | ConvertTo-Json) `
+  -WebSession $session
+
+$holiday = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/attendance/holidays `
+  -ContentType 'application/json' `
+  -Body '{"name":"Company Day","date":"2026-06-01","departmentId":null}' -WebSession $session
+
+$record = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/attendance/records `
+  -ContentType 'application/json' `
+  -Body (@{
+    employeeId = $employee.data.employee.id
+    attendanceDate = '2026-05-04'
+    checkInAt = '2026-05-04T03:30:00.000Z'
+    checkOutAt = '2026-05-04T12:30:00.000Z'
+    source = 'ADMIN'
+    notes = 'Phase 5 smoke record'
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+# Listing, summary, daily view, and missing checkouts
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/attendance/records?from=2026-05-01&to=2026-05-31' -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/attendance/summary?from=2026-05-01&to=2026-05-31' -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/attendance/daily?date=2026-05-04' -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/attendance/missing-checkouts' -WebSession $session
+
+# Correction request, then approval by a different manager
+$correction = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/attendance/records/$($record.data.record.id)/corrections" `
+  -ContentType 'application/json' `
+  -Body (@{
+    checkInAt = '2026-05-04T03:30:00.000Z'
+    checkOutAt = '2026-05-04T13:00:00.000Z'
+    status = 'PRESENT'
+    notes = $null
+    reason = 'Smoke test correction request.'
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+# A requester cannot approve their own correction, so sign in with a second
+# manager account that holds attendance.manage. Member invitations are not
+# part of Phase 5; provision this account through your normal seed path.
+$reviewerSession = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+$reviewerBody = @{
+  email = 'reviewer@example.com'
+  password = 'correct horse battery staple'
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/login `
+  -ContentType 'application/json' -Body $reviewerBody -WebSession $reviewerSession
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/attendance/corrections/$($correction.data.correction.id)/approve" `
+  -ContentType 'application/json' -Body '{"reviewNote":"Smoke test review."}' -WebSession $reviewerSession
+
 # Revoke the session
 Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSession $session
 ```
+
+Self check-in/out is exercised with an employee login linked to an employee profile and granted
+`attendance.self_check_in` / `attendance.self_view`; the owner account used above is not linked to
+an employee and therefore has no self-service record to check in. Correction review is intentionally
+blocked for the requester and for the employee on the record, so approval uses a second manager
+account provisioned through the local seed path.
 
 ### Manual browser walkthrough
 
@@ -1007,19 +1416,78 @@ Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSe
 16. Confirm employees, departments, job titles, and their audit events appear in the database
     after each mutation, and that a failed validation leaves no partial row or audit entry.
 
-## Phase 4 boundaries
+### Phase 5 attendance walkthrough
+
+1. Sign in as an owner or HR Manager and open **Attendance**. Confirm the header shows the
+   organization time zone and the overview exposes today's schedule, self-service controls (when
+   the account is linked to an employee), summary counts, the daily table, and open sessions.
+2. Open **Organization → Settings** and confirm the IANA time zone selector. Change it, save, and
+   verify attendance dates and displays use the new organization-local boundary.
+3. Open **Attendance → Schedules**, create `Standard day shift` with Monday–Friday,
+   `09:00–18:00`, a 60-minute break, and a 10-minute grace period. Confirm the directory shows the
+   schedule as active with zero assignments.
+4. Open the schedule and assign an active employee effective from their joining date (or earlier
+   than today). Confirm the assignment appears as current. Attempt a second overlapping assignment
+   and confirm `SCHEDULE_ASSIGNMENT_OVERLAP`. Attempt an assignment before the joining date and
+   confirm the employment-boundary error.
+5. Attempt to deactivate the schedule while the open assignment exists. Confirm the server blocks
+   it and explains the current/future assignments. End the assignment with an inclusive end date,
+   then deactivate successfully.
+6. Open **Attendance → Holidays**, add an organization-wide holiday, then add a department-scoped
+   holiday on a different date. Attempt to add a duplicate date for the same scope and confirm
+   `HOLIDAY_DATE_IN_USE`. Attempt the same date for a different department and confirm it is
+   allowed. Confirm the calendar renders in the organization time zone.
+7. Link a login to an employee, grant the Employee role (or a custom role with
+   `attendance.self_check_in` and `attendance.self_view`), and sign in as that user in a private
+   window. Confirm **Attendance** shows today's schedule and enables check-in.
+8. Check in. Confirm the record opens with `PRESENT` or `LATE` based on the grace period, and that
+   a second check-in returns `ATTENDANCE_DUPLICATE_CHECK_IN`. Check out and confirm worked minutes
+   deduct the 60-minute break, late minutes apply only after grace, and a short day becomes
+   `HALF_DAY`.
+9. Refresh the daily table and employee history as the manager. Confirm the record, totals, and
+   open/missing-checkout state match. Confirm the self user sees only their own history and cannot
+   open another employee's record by URL or API identifier.
+10. Check in without checking out. Confirm the overview and missing-checkout list show the open
+    session, and that the self history offers a correction request for it.
+11. As the employee, request a correction with a required reason and a proposed checkout. Confirm
+    the request appears as pending and a second pending request for the same record is rejected.
+    Attempt to approve your own request and confirm `ATTENDANCE_SELF_APPROVAL`.
+12. As the manager, open **Attendance → Corrections**, review the original and proposed snapshots,
+    and approve with a review note. Confirm the record is recalculated through the rules engine,
+    the reviewer and timestamps are retained, the employee sees the decision in personal history,
+    and an attendance correction audit event exists.
+13. Submit another correction and reject it. Confirm the original record is unchanged and the
+    rejection is audited.
+14. Edit the schedule's hours and confirm existing attendance minutes do not change. Deactivate a
+    schedule with only historical assignments and confirm history remains readable.
+15. Sign in as a role without attendance permissions. Confirm the navigation entry is hidden and
+    direct API calls return `403`. In a second organization, open a schedule, record, holiday, and
+    correction identifier from the first organization by URL and confirm `404` with no leaked data.
+16. Confirm the database contains attendance records, corrections, assignments, holidays, policy
+    changes, and their audit events. Confirm a failed validation or correction approval leaves no
+    partial row or audit entry.
+
+## Phase 5 boundaries
 
 Out of scope by design:
 
-- Attendance, leave, payroll, compensation, benefits, documents, performance, and recruitment.
-- Self-service portals, employee invitations, invitation acceptance, email verification, and
-  email delivery.
-- Organization creation or deletion from the management UI; onboarding creates the first
-  organization, and role deletion is limited to unused custom roles.
-- Employee deletion. Employees are soft-terminated and restored; structural records are
-  deactivated rather than deleted.
-- Multiple simultaneous roles per membership. Memberships carry one role.
+- Leave, payroll, compensation, benefits, documents, performance, and recruitment. Attendance
+  minutes are stored but never posted to payroll.
+- Biometrics, device integrations, GPS/geofencing, facial recognition, QR/NFC check-in, and
+  mobile-native apps.
+- External calendar synchronization, public-holiday APIs, and automatic holiday import.
+- Overnight schedules; end time must be later than start time on the same local day.
+- Automatic absence generation, scheduled jobs, and a bulk attendance import endpoint. The
+  `IMPORT` source exists in the contract and schema for a future importer.
+- Overtime, shift differentials, comp-off, leave balance integration, and multi-shift rotation
+  automation.
+- Self-service access to the management record detail route; self users use history and
+  correction requests.
 - Audit-log read/export APIs and retention automation.
+- Self-hosted employee invitations, email verification, and email delivery.
+- Employee deletion. Employees are soft-terminated and restored; structural records, schedules,
+  and holidays are deactivated or retained rather than deleted.
+- Multiple simultaneous roles per membership. Memberships carry one role.
 - Password reset, MFA, SSO, and active-session/device management UI.
 - Shared rate-limit storage for multi-instance deployments.
 - Cross-site API deployment without an additional CSRF mechanism.

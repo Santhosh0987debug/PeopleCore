@@ -55,7 +55,7 @@ function throwIfRegistrationConflict(error: unknown): void {
 
 function buildRegistrationData(
   user: { id: string; email: string; firstName: string; lastName: string; createdAt: Date },
-  organization: { id: string; name: string; slug: string },
+  organization: { id: string; name: string; slug: string; timezone: string },
   role: { id: string; key: string; name: string; permissions: readonly PermissionKey[] },
   membership: { id: string; status: 'ACTIVE'; joinedAt: Date },
 ): AuthSessionData {
@@ -82,6 +82,7 @@ function buildRegistrationData(
           id: organization.id,
           name: organization.name,
           slug: organization.slug,
+          timezone: organization.timezone,
         },
       },
     ],
@@ -165,6 +166,7 @@ export function createAuthService({
               id: true,
               name: true,
               slug: true,
+              timezone: true,
             },
           });
 

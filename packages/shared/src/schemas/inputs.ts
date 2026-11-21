@@ -4,6 +4,7 @@ import {
   emailSchema,
   roleKeySchema,
   slugSchema,
+  timeZoneSchema,
   uuidSchema,
 } from './common.js';
 import { permissionKeySchema } from './permissions.js';
@@ -70,9 +71,10 @@ export const organizationUpdateInputSchema = z
   .object({
     name: boundedStringSchema(160, 2).optional(),
     slug: slugSchema.optional(),
+    timezone: timeZoneSchema.optional(),
   })
   .superRefine((value, context) => {
-    if (value.name === undefined && value.slug === undefined) {
+    if (value.name === undefined && value.slug === undefined && value.timezone === undefined) {
       context.addIssue({
         code: 'custom',
         message: 'Provide at least one field to update.',

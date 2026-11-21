@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { emailSchema, isoDateTimeSchema, roleKeySchema, slugSchema, uuidSchema } from './common.js';
+import {
+  emailSchema,
+  isoDateTimeSchema,
+  roleKeySchema,
+  slugSchema,
+  timeZoneSchema,
+  uuidSchema,
+} from './common.js';
 
 export const membershipStatusSchema = z.enum(['INVITED', 'ACTIVE', 'SUSPENDED']);
 
@@ -13,6 +20,8 @@ export const organizationSchema = z.object({
   id: uuidSchema,
   name: z.string().min(1).max(160),
   slug: slugSchema,
+  /** IANA zone used to derive attendance dates and display local times. */
+  timezone: timeZoneSchema,
   createdAt: isoDateTimeSchema,
   updatedAt: isoDateTimeSchema,
 });

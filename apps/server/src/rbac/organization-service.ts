@@ -59,6 +59,7 @@ function toSharedOrganization(organization: {
   id: string;
   name: string;
   slug: string;
+  timezone: string;
   createdAt: Date;
   updatedAt: Date;
 }): SharedOrganization {
@@ -66,6 +67,7 @@ function toSharedOrganization(organization: {
     id: organization.id,
     name: organization.name,
     slug: organization.slug,
+    timezone: organization.timezone,
     createdAt: organization.createdAt.toISOString(),
     updatedAt: organization.updatedAt.toISOString(),
   };
@@ -338,6 +340,10 @@ export function createOrganizationService({
         changes.slug = { from: access.organization.slug, to: input.slug };
       }
 
+      if (input.timezone !== undefined && input.timezone !== access.organization.timezone) {
+        changes.timezone = { from: access.organization.timezone, to: input.timezone };
+      }
+
       if (Object.keys(changes).length === 0) {
         return { organization: toSharedOrganization(access.organization) };
       }
@@ -349,6 +355,7 @@ export function createOrganizationService({
             data: {
               ...(input.name === undefined ? {} : { name: input.name }),
               ...(input.slug === undefined ? {} : { slug: input.slug }),
+              ...(input.timezone === undefined ? {} : { timezone: input.timezone }),
             },
           });
 

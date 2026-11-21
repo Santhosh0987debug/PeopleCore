@@ -48,13 +48,21 @@ const foundationAreas: FoundationArea[] = [
     status: 'Live',
     tone: 'sage',
   },
+  {
+    index: '05',
+    title: 'Attendance & schedules',
+    description:
+      'Self-service check-in and check-out, organization-local attendance dates, effective-dated schedules, holidays, and an audited correction workflow.',
+    status: 'Live',
+    tone: 'sage',
+  },
 ];
 
 const foundationNotes: Array<[string, string]> = [
   ['API', 'Express 5 with typed contracts, centralized errors, and tenant middleware.'],
-  ['Data', 'PostgreSQL 17, Prisma 7, and twelve core models.'],
+  ['Data', 'PostgreSQL 17 with Prisma 7 migrations and tenant-scoped constraints.'],
   ['Interface', 'React 19, Vite 8, and a token-driven Tailwind system.'],
-  ['Boundary', 'Attendance, leave, payroll, and self-service remain future phases.'],
+  ['Boundary', 'Leave, payroll, biometrics, and self-service expansion remain future phases.'],
 ];
 
 function HeroComposition() {
@@ -123,11 +131,11 @@ export function OverviewPage() {
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 4 adds employee records, the directory, and the structure they depend on."
+        description="A considered foundation for the systems that hold an organization together. Phase 5 adds attendance, schedules, holidays, and an audited correction workflow."
         actions={
           <Badge tone="sage">
             <StatusDot tone="up" />
-            Phase 4 · People directory
+            Phase 5 · Attendance
           </Badge>
         }
       />

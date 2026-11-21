@@ -32,6 +32,8 @@ describe('permission catalog', () => {
         'employees.delete',
         'attendance.view',
         'attendance.manage',
+        'attendance.self_check_in',
+        'attendance.self_view',
         'leave.view',
         'leave.manage',
         'payroll.view',
@@ -54,7 +56,11 @@ describe('permission catalog', () => {
     expect(byKey.admin?.permissions).not.toContain('employees.create');
     expect(byKey.hr_manager?.permissions).toContain('employees.create');
     expect(byKey.hr_manager?.permissions).not.toContain('payroll.view');
-    expect(byKey.employee?.permissions).toEqual(['organization.view']);
+    expect(byKey.employee?.permissions).toEqual([
+      'organization.view',
+      'attendance.self_check_in',
+      'attendance.self_view',
+    ]);
   });
 
   it('does not duplicate permissions inside a default role', () => {
@@ -91,6 +97,7 @@ describe('organization management contracts', () => {
         id: role.organizationId,
         name: 'Northwind People',
         slug: 'northwind-people',
+        timezone: 'UTC',
         createdAt: timestamp,
         updatedAt: timestamp,
       },
@@ -147,6 +154,7 @@ describe('organization management contracts', () => {
             id: role.organizationId,
             name: 'Northwind People',
             slug: 'northwind-people',
+            timezone: 'UTC',
           },
         },
       ],

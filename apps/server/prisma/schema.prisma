@@ -40,22 +40,58 @@ enum EmploymentStatus {
   @@map("employment_status")
 }
 
+enum AttendanceSource {
+  WEB
+  ADMIN
+  IMPORT
+
+  @@map("attendance_source")
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  HALF_DAY
+  ABSENT
+  ON_LEAVE
+  HOLIDAY
+  WEEKLY_OFF
+
+  @@map("attendance_status")
+}
+
+enum AttendanceCorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("attendance_correction_status")
+}
+
 /// The tenant boundary. Organization-owned data is scoped by organizationId.
 model Organization {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   name      String   @db.VarChar(160)
   slug      String   @unique @db.VarChar(63)
+  /// IANA time zone used to derive attendance dates. Timestamps remain UTC.
+  timezone  String   @default("UTC") @db.VarChar(64)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  memberships Membership[]
-  roles       Role[]
-  auditLogs   AuditLog[]
-  activeSessions Session[]
-  departments Department[]
-  jobTitles   JobTitle[]
-  employees   Employee[]
+  memberships           Membership[]
+  roles                 Role[]
+  auditLogs             AuditLog[]
+  activeSessions        Session[]
+  departments           Department[]
+  jobTitles             JobTitle[]
+  employees             Employee[]
   employeeNumberCounter EmployeeNumberCounter?
+  workSchedules         WorkSchedule[]
+  scheduleAssignments   EmployeeScheduleAssignment[]
+  holidays              Holiday[]
+  attendancePolicy      AttendancePolicy?
+  attendanceRecords     AttendanceRecord[]
+  attendanceCorrections AttendanceCorrection[]
 
   @@map("organizations")
 }
@@ -71,12 +107,14 @@ model User {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  memberships Membership[]
-  sessions    Session[]
-  auditLogs   AuditLog[]
-  linkedEmployees Employee[] @relation("EmployeeUser")
-  createdEmployees Employee[] @relation("EmployeeCreatedBy")
-  updatedEmployees Employee[] @relation("EmployeeUpdatedBy")
+  memberships                    Membership[]
+  sessions                       Session[]
+  auditLogs                      AuditLog[]
+  linkedEmployees                Employee[]             @relation("EmployeeUser")
+  createdEmployees               Employee[]             @relation("EmployeeCreatedBy")
+  updatedEmployees               Employee[]             @relation("EmployeeUpdatedBy")
+  requestedAttendanceCorrections AttendanceCorrection[] @relation("AttendanceCorrectionRequester")
+  reviewedAttendanceCorrections  AttendanceCorrection[] @relation("AttendanceCorrectionReviewer")
 
   @@map("users")
 }
@@ -84,20 +122,20 @@ model User {
 /// A server-held authentication session. Only the SHA-256 hash of the opaque
 /// bearer token is stored; the raw token exists solely in the HTTP-only cookie.
 model Session {
-  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  userId     String    @db.Uuid
-  tokenHash  String    @unique @db.VarChar(64)
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId               String    @db.Uuid
+  tokenHash            String    @unique @db.VarChar(64)
   /// The organization currently selected for this session. It is only set
   /// after an active membership has been verified.
-  activeOrganizationId String? @db.Uuid
-  expiresAt  DateTime  @db.Timestamptz(3)
-  lastUsedAt DateTime  @default(now()) @db.Timestamptz(3)
-  rotatedAt  DateTime  @default(now()) @db.Timestamptz(3)
-  revokedAt  DateTime? @db.Timestamptz(3)
-  ipAddress  String?   @db.VarChar(64)
-  userAgent  String?   @db.VarChar(400)
-  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+  activeOrganizationId String?   @db.Uuid
+  expiresAt            DateTime  @db.Timestamptz(3)
+  lastUsedAt           DateTime  @default(now()) @db.Timestamptz(3)
+  rotatedAt            DateTime  @default(now()) @db.Timestamptz(3)
+  revokedAt            DateTime? @db.Timestamptz(3)
+  ipAddress            String?   @db.VarChar(64)
+  userAgent            String?   @db.VarChar(400)
+  createdAt            DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @db.Timestamptz(3)
 
   user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   activeOrganization Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
@@ -142,7 +180,7 @@ model Role {
   createdAt      DateTime @default(now()) @db.Timestamptz(3)
   updatedAt      DateTime @updatedAt @db.Timestamptz(3)
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships  Membership[]
   permissions  RolePermission[]
 
@@ -220,6 +258,7 @@ model Department {
   headEmployee Employee?    @relation("DepartmentHead", fields: [headEmployeeId], references: [id], onDelete: SetNull)
   employees    Employee[]
   jobTitles    JobTitle[]
+  holidays     Holiday[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
@@ -279,15 +318,17 @@ model Employee {
   createdAt         DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department   Department   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  jobTitle     JobTitle     @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
-  manager      Employee?    @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: Restrict)
-  reports      Employee[]   @relation("EmployeeManager")
-  user         User?        @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
-  createdBy    User?        @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy    User?        @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  headedDepartments Department[] @relation("DepartmentHead")
+  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department          Department                   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobTitle            JobTitle                     @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  manager             Employee?                    @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: Restrict)
+  reports             Employee[]                   @relation("EmployeeManager")
+  user                User?                        @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy           User?                        @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy           User?                        @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  headedDepartments   Department[]                 @relation("DepartmentHead")
+  scheduleAssignments EmployeeScheduleAssignment[]
+  attendanceRecords   AttendanceRecord[]
 
   @@unique([organizationId, employeeNumber])
   @@unique([organizationId, workEmail])
@@ -312,4 +353,153 @@ model EmployeeNumberCounter {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("employee_number_counters")
+}
+
+/// A reusable, organization-scoped working pattern. Editing a schedule affects
+/// future calculations only; historical attendance rows keep their stored
+/// minutes and status.
+model WorkSchedule {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String   @db.VarChar(120)
+  description    String?  @db.VarChar(500)
+  /// IANA zone used to interpret the local start/end times.
+  timezone       String   @db.VarChar(64)
+  /// ISO weekday numbers, Sunday = 0 through Saturday = 6.
+  workingDays    Int[]
+  startTime      String   @db.VarChar(5)
+  endTime        String   @db.VarChar(5)
+  breakMinutes   Int      @default(60)
+  graceMinutes   Int      @default(10)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  organization      Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignments       EmployeeScheduleAssignment[]
+  attendanceRecords AttendanceRecord[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("work_schedules")
+}
+
+/// Immutable assignment history connecting an employee to a schedule for an
+/// effective date range. Overlap prevention is enforced inside the transaction
+/// and by a partial unique index for open-ended assignments.
+model EmployeeScheduleAssignment {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @db.Uuid
+  employeeId     String    @db.Uuid
+  scheduleId     String    @db.Uuid
+  effectiveFrom  DateTime  @db.Date
+  effectiveTo    DateTime? @db.Date
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  schedule     WorkSchedule @relation(fields: [scheduleId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, employeeId, effectiveFrom])
+  @@index([scheduleId, effectiveFrom])
+  @@map("employee_schedule_assignments")
+}
+
+/// Organization-scoped holiday. A null departmentId applies to the whole
+/// organization; a department-scoped holiday applies only to employees in that
+/// department. Duplicate protection uses partial unique indexes in SQL.
+model Holiday {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  name           String   @db.VarChar(120)
+  date           DateTime @db.Date
+  description    String?  @db.VarChar(500)
+  departmentId   String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, date])
+  @@index([departmentId])
+  @@map("holidays")
+}
+
+/// One configurable attendance policy per organization, created lazily with
+/// documented defaults when first read or written.
+model AttendancePolicy {
+  organizationId                   String   @id @db.Uuid
+  fullDayMinutes                   Int      @default(480)
+  halfDayMinutes                   Int      @default(240)
+  allowSelfCheckInOnNonWorkingDays Boolean  @default(false)
+  createdAt                        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt                        DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_policies")
+}
+
+/// One attendance day per employee per organization-local date. Check-in and
+/// check-out instants are stored in UTC; `attendanceDate` is derived from the
+/// organization time zone at write time and never recalculated.
+model AttendanceRecord {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String           @db.Uuid
+  employeeId     String           @db.Uuid
+  scheduleId     String?          @db.Uuid
+  attendanceDate DateTime         @db.Date
+  checkInAt      DateTime?        @db.Timestamptz(3)
+  checkOutAt     DateTime?        @db.Timestamptz(3)
+  source         AttendanceSource
+  status         AttendanceStatus
+  workedMinutes  Int              @default(0)
+  breakMinutes   Int              @default(0)
+  lateMinutes    Int              @default(0)
+  notes          String?          @db.VarChar(1000)
+  createdAt      DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  schedule     WorkSchedule?          @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  corrections  AttendanceCorrection[]
+
+  @@unique([organizationId, employeeId, attendanceDate])
+  @@index([organizationId, attendanceDate, status])
+  @@index([organizationId, checkOutAt])
+  @@index([scheduleId])
+  @@map("attendance_records")
+}
+
+/// Reviewable correction request. Original and proposed values are snapshotted
+/// as JSON so the history survives an approved update. Only one request may be
+/// pending per attendance record, enforced by a partial unique index.
+model AttendanceCorrection {
+  id                 String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String                     @db.Uuid
+  attendanceRecordId String                     @db.Uuid
+  requestedById      String                     @db.Uuid
+  reviewedById       String?                    @db.Uuid
+  status             AttendanceCorrectionStatus @default(PENDING)
+  reason             String                     @db.VarChar(1000)
+  reviewNote         String?                    @db.VarChar(1000)
+  originalValues     Json                       @db.JsonB
+  proposedValues     Json                       @db.JsonB
+  reviewedAt         DateTime?                  @db.Timestamptz(3)
+  createdAt          DateTime                   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime                   @updatedAt @db.Timestamptz(3)
+
+  organization     Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  attendanceRecord AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Restrict)
+  requestedBy      User             @relation("AttendanceCorrectionRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  reviewedBy       User?            @relation("AttendanceCorrectionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, status, createdAt])
+  @@index([attendanceRecordId, createdAt])
+  @@index([requestedById])
+  @@index([reviewedById])
+  @@map("attendance_corrections")
 }

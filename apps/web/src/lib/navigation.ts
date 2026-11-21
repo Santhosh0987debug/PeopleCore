@@ -2,7 +2,7 @@ import type { PermissionKey } from '@peoplecore/shared';
 import type { NavigationItem as BaseNavigationItem } from '../components/icons';
 
 export interface NavigationItem extends BaseNavigationItem {
-  permission?: PermissionKey;
+  permissions?: PermissionKey[];
 }
 
 export const primaryNavigation: NavigationItem[] = [
@@ -16,13 +16,24 @@ export const primaryNavigation: NavigationItem[] = [
     label: 'Organization',
     to: '/organization',
     icon: 'organization',
-    permission: 'organization.view',
+    permissions: ['organization.view'],
   },
   {
     label: 'People',
     to: '/people',
     icon: 'people',
-    permission: 'employees.view',
+    permissions: ['employees.view'],
+  },
+  {
+    label: 'Attendance',
+    to: '/attendance',
+    icon: 'calendar',
+    permissions: [
+      'attendance.view',
+      'attendance.manage',
+      'attendance.self_view',
+      'attendance.self_check_in',
+    ],
   },
 ];
 
@@ -38,5 +49,10 @@ export function visibleNavigation(
   items: NavigationItem[],
   granted: readonly PermissionKey[],
 ): NavigationItem[] {
-  return items.filter((item) => !item.permission || granted.includes(item.permission));
+  return items.filter(
+    (item) =>
+      !item.permissions ||
+      item.permissions.length === 0 ||
+      item.permissions.some((permission) => granted.includes(permission)),
+  );
 }

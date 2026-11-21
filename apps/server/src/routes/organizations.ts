@@ -17,12 +17,14 @@ import {
 } from '../middleware/require-organization.js';
 import { createOrganizationService } from '../rbac/organization-service.js';
 import type { SessionService } from '../auth/types.js';
+import { createAttendanceRouter } from './attendance.js';
 import { createStaffingRouter } from './staffing.js';
 
 export interface OrganizationRouterOptions {
   client: PrismaClient;
   sessionService: SessionService;
   secureCookies: boolean;
+  now?: (() => Date) | undefined;
 }
 
 function requireOrganizationContext(request: Request) {
@@ -49,6 +51,7 @@ export function createOrganizationRouter({
   client,
   sessionService,
   secureCookies,
+  now,
 }: OrganizationRouterOptions): Router {
   const router = Router();
   const service = createOrganizationService({ client });
@@ -58,6 +61,7 @@ export function createOrganizationRouter({
   router.use(requireAuth);
   router.use('/current', requireOrganization);
   router.use('/current', createStaffingRouter({ client }));
+  router.use('/current/attendance', createAttendanceRouter({ client, now }));
 
   router.get('/current', requirePermission('organization.view'), async (request, response) => {
     const access = requireOrganizationContext(request);
