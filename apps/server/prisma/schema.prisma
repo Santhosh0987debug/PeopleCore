@@ -68,6 +68,49 @@ enum AttendanceCorrectionStatus {
   @@map("attendance_correction_status")
 }
 
+enum LeaveRequestStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+
+  @@map("leave_request_status")
+}
+
+enum LeaveCancellationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+
+  @@map("leave_cancellation_status")
+}
+
+enum LeaveBalanceTransactionType {
+  OPENING
+  GRANT
+  ADJUSTMENT
+  CARRY_FORWARD
+  LEAVE_USED
+  LEAVE_REVERSAL
+
+  @@map("leave_balance_transaction_type")
+}
+
+enum LeaveGrantMethod {
+  MANUAL
+  ANNUAL_GRANT
+
+  @@map("leave_grant_method")
+}
+
+enum HalfDayPeriod {
+  MORNING
+  AFTERNOON
+
+  @@map("half_day_period")
+}
+
 /// The tenant boundary. Organization-owned data is scoped by organizationId.
 model Organization {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -78,20 +121,26 @@ model Organization {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
 
-  memberships           Membership[]
-  roles                 Role[]
-  auditLogs             AuditLog[]
-  activeSessions        Session[]
-  departments           Department[]
-  jobTitles             JobTitle[]
-  employees             Employee[]
-  employeeNumberCounter EmployeeNumberCounter?
-  workSchedules         WorkSchedule[]
-  scheduleAssignments   EmployeeScheduleAssignment[]
-  holidays              Holiday[]
-  attendancePolicy      AttendancePolicy?
-  attendanceRecords     AttendanceRecord[]
-  attendanceCorrections AttendanceCorrection[]
+  memberships              Membership[]
+  roles                    Role[]
+  auditLogs                AuditLog[]
+  activeSessions           Session[]
+  departments              Department[]
+  jobTitles                JobTitle[]
+  employees                Employee[]
+  employeeNumberCounter    EmployeeNumberCounter?
+  workSchedules            WorkSchedule[]
+  scheduleAssignments      EmployeeScheduleAssignment[]
+  holidays                 Holiday[]
+  attendancePolicy         AttendancePolicy?
+  attendanceRecords        AttendanceRecord[]
+  attendanceCorrections    AttendanceCorrection[]
+  leaveTypes               LeaveType[]
+  leavePolicies            LeavePolicy[]
+  leavePolicyAssignments   LeavePolicyAssignment[]
+  leaveBalances            LeaveBalance[]
+  leaveBalanceTransactions LeaveBalanceTransaction[]
+  leaveRequests            LeaveRequest[]
 
   @@map("organizations")
 }
@@ -107,14 +156,20 @@ model User {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
-  memberships                    Membership[]
-  sessions                       Session[]
-  auditLogs                      AuditLog[]
-  linkedEmployees                Employee[]             @relation("EmployeeUser")
-  createdEmployees               Employee[]             @relation("EmployeeCreatedBy")
-  updatedEmployees               Employee[]             @relation("EmployeeUpdatedBy")
-  requestedAttendanceCorrections AttendanceCorrection[] @relation("AttendanceCorrectionRequester")
-  reviewedAttendanceCorrections  AttendanceCorrection[] @relation("AttendanceCorrectionReviewer")
+  memberships                        Membership[]
+  sessions                           Session[]
+  auditLogs                          AuditLog[]
+  linkedEmployees                    Employee[]                @relation("EmployeeUser")
+  createdEmployees                   Employee[]                @relation("EmployeeCreatedBy")
+  updatedEmployees                   Employee[]                @relation("EmployeeUpdatedBy")
+  requestedAttendanceCorrections     AttendanceCorrection[]    @relation("AttendanceCorrectionRequester")
+  reviewedAttendanceCorrections      AttendanceCorrection[]    @relation("AttendanceCorrectionReviewer")
+  createdLeaveRequests               LeaveRequest[]            @relation("LeaveRequestCreatedBy")
+  submittedLeaveRequests             LeaveRequest[]            @relation("LeaveRequestSubmittedBy")
+  reviewedLeaveRequests              LeaveRequest[]            @relation("LeaveRequestReviewer")
+  cancellationRequestedLeaveRequests LeaveRequest[]            @relation("LeaveCancellationRequestedBy")
+  cancellationReviewedLeaveRequests  LeaveRequest[]            @relation("LeaveCancellationReviewer")
+  leaveBalanceTransactions           LeaveBalanceTransaction[]
 
   @@map("users")
 }
@@ -318,17 +373,21 @@ model Employee {
   createdAt         DateTime         @default(now()) @db.Timestamptz(3)
   updatedAt         DateTime         @updatedAt @db.Timestamptz(3)
 
-  organization        Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  department          Department                   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
-  jobTitle            JobTitle                     @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
-  manager             Employee?                    @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: Restrict)
-  reports             Employee[]                   @relation("EmployeeManager")
-  user                User?                        @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
-  createdBy           User?                        @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  updatedBy           User?                        @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
-  headedDepartments   Department[]                 @relation("DepartmentHead")
-  scheduleAssignments EmployeeScheduleAssignment[]
-  attendanceRecords   AttendanceRecord[]
+  organization             Organization                 @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department               Department                   @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  jobTitle                 JobTitle                     @relation(fields: [jobTitleId], references: [id], onDelete: Restrict)
+  manager                  Employee?                    @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: Restrict)
+  reports                  Employee[]                   @relation("EmployeeManager")
+  user                     User?                        @relation("EmployeeUser", fields: [userId], references: [id], onDelete: SetNull)
+  createdBy                User?                        @relation("EmployeeCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy                User?                        @relation("EmployeeUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  headedDepartments        Department[]                 @relation("DepartmentHead")
+  scheduleAssignments      EmployeeScheduleAssignment[]
+  attendanceRecords        AttendanceRecord[]
+  leavePolicyAssignments   LeavePolicyAssignment[]
+  leaveBalances            LeaveBalance[]
+  leaveBalanceTransactions LeaveBalanceTransaction[]
+  leaveRequests            LeaveRequest[]
 
   @@unique([organizationId, employeeNumber])
   @@unique([organizationId, workEmail])
@@ -450,6 +509,8 @@ model AttendanceRecord {
   organizationId String           @db.Uuid
   employeeId     String           @db.Uuid
   scheduleId     String?          @db.Uuid
+  /// Set when this row was created automatically by an approved leave request.
+  leaveRequestId String?          @db.Uuid
   attendanceDate DateTime         @db.Date
   checkInAt      DateTime?        @db.Timestamptz(3)
   checkOutAt     DateTime?        @db.Timestamptz(3)
@@ -465,12 +526,14 @@ model AttendanceRecord {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   employee     Employee               @relation(fields: [employeeId], references: [id], onDelete: Restrict)
   schedule     WorkSchedule?          @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  leaveRequest LeaveRequest?          @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
   corrections  AttendanceCorrection[]
 
   @@unique([organizationId, employeeId, attendanceDate])
   @@index([organizationId, attendanceDate, status])
   @@index([organizationId, checkOutAt])
   @@index([scheduleId])
+  @@index([leaveRequestId])
   @@map("attendance_records")
 }
 
@@ -502,4 +565,208 @@ model AttendanceCorrection {
   @@index([requestedById])
   @@index([reviewedById])
   @@map("attendance_corrections")
+}
+
+/// Configurable leave category. Codes are unique inside one organization.
+/// `applicableEmploymentTypes` limits which employees may use the type.
+model LeaveType {
+  id                        String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId            String           @db.Uuid
+  name                      String           @db.VarChar(120)
+  code                      String           @db.VarChar(24)
+  description               String?          @db.VarChar(500)
+  isPaid                    Boolean          @default(true)
+  allowHalfDay              Boolean          @default(true)
+  requiresApproval          Boolean          @default(true)
+  applicableEmploymentTypes EmploymentType[] @default([FULL_TIME, PART_TIME, CONTRACT, INTERN])
+  isActive                  Boolean          @default(true)
+  createdAt                 DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization        Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  policies            LeavePolicy[]
+  assignments         LeavePolicyAssignment[]
+  balances            LeaveBalance[]
+  balanceTransactions LeaveBalanceTransaction[]
+  requests            LeaveRequest[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, isActive])
+  @@map("leave_types")
+}
+
+/// Entitlement and rule template for one leave type. Balances are never
+/// rewritten when a policy changes; grants and usage live in the ledger.
+model LeavePolicy {
+  id                           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId               String           @db.Uuid
+  leaveTypeId                  String           @db.Uuid
+  name                         String           @db.VarChar(120)
+  description                  String?          @db.VarChar(500)
+  /// 1-12. The leave year starts on the first day of this month.
+  leaveYearStartMonth          Int              @default(1)
+  annualEntitlementDays        Decimal          @default(0) @db.Decimal(7, 2)
+  grantMethod                  LeaveGrantMethod @default(MANUAL)
+  carryForwardAllowed          Boolean          @default(false)
+  maxCarryForwardDays          Decimal          @default(0) @db.Decimal(7, 2)
+  maxConsecutiveDays           Int              @default(30)
+  allowNegativeBalance         Boolean          @default(false)
+  requiresCancellationApproval Boolean          @default(true)
+  effectiveFrom                DateTime         @db.Date
+  effectiveTo                  DateTime?        @db.Date
+  isActive                     Boolean          @default(true)
+  createdAt                    DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                    DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveType    LeaveType               @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  assignments  LeavePolicyAssignment[]
+  requests     LeaveRequest[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@index([leaveTypeId])
+  @@map("leave_policies")
+}
+
+/// Effective-dated employee assignment to one policy. Overlap protection is
+/// enforced transactionally and by a partial unique index for open assignments.
+model LeavePolicyAssignment {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @db.Uuid
+  employeeId     String    @db.Uuid
+  leaveTypeId    String    @db.Uuid
+  leavePolicyId  String    @db.Uuid
+  effectiveFrom  DateTime  @db.Date
+  effectiveTo    DateTime? @db.Date
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  leavePolicy  LeavePolicy  @relation(fields: [leavePolicyId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, employeeId, leaveTypeId, effectiveFrom])
+  @@index([organizationId, employeeId, effectiveFrom])
+  @@index([leavePolicyId, effectiveFrom])
+  @@index([leaveTypeId])
+  @@map("leave_policy_assignments")
+}
+
+/// Derived projection of one employee's ledger for one type and leave year.
+/// Every field is recomputed from `leave_balance_transactions` plus pending
+/// requests inside the same transaction; it is never edited directly.
+model LeaveBalance {
+  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId   String   @db.Uuid
+  employeeId       String   @db.Uuid
+  leaveTypeId      String   @db.Uuid
+  leaveYear        String   @db.VarChar(9)
+  openingBalance   Decimal  @default(0) @db.Decimal(8, 2)
+  grantedBalance   Decimal  @default(0) @db.Decimal(8, 2)
+  adjustedBalance  Decimal  @default(0) @db.Decimal(8, 2)
+  usedBalance      Decimal  @default(0) @db.Decimal(8, 2)
+  availableBalance Decimal  @default(0) @db.Decimal(8, 2)
+  pendingBalance   Decimal  @default(0) @db.Decimal(8, 2)
+  createdAt        DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType    LeaveType    @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, employeeId, leaveTypeId, leaveYear])
+  @@index([organizationId, leaveYear])
+  @@index([employeeId, leaveTypeId])
+  @@map("leave_balances")
+}
+
+/// Append-only leave ledger. Debits are negative; credits are positive.
+/// Corrections create a compensating transaction rather than editing history.
+model LeaveBalanceTransaction {
+  id                      String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId          String                      @db.Uuid
+  employeeId              String                      @db.Uuid
+  leaveTypeId             String                      @db.Uuid
+  leaveRequestId          String?                     @db.Uuid
+  transactionType         LeaveBalanceTransactionType
+  /// Exact day quantity. Negative for LEAVE_USED; positive for credits.
+  quantity                Decimal                     @db.Decimal(8, 2)
+  effectiveDate           DateTime                    @db.Date
+  leaveYear               String                      @db.VarChar(9)
+  reason                  String                      @db.VarChar(1000)
+  actorUserId             String                      @db.Uuid
+  reversalOfTransactionId String?                     @unique @db.Uuid
+  createdAt               DateTime                    @default(now()) @db.Timestamptz(3)
+
+  organization Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee     Employee                 @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType    LeaveType                @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  leaveRequest LeaveRequest?            @relation(fields: [leaveRequestId], references: [id], onDelete: SetNull)
+  actor        User                     @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+  reversalOf   LeaveBalanceTransaction? @relation("LeaveTransactionReversal", fields: [reversalOfTransactionId], references: [id], onDelete: Restrict)
+  reversedBy   LeaveBalanceTransaction? @relation("LeaveTransactionReversal")
+
+  @@unique([leaveRequestId, transactionType])
+  @@index([organizationId, employeeId, leaveTypeId, leaveYear])
+  @@index([organizationId, effectiveDate])
+  @@index([leaveRequestId])
+  @@index([actorUserId])
+  @@map("leave_balance_transactions")
+}
+
+/// Leave request lifecycle. `calculation` snapshots the working dates, policy,
+/// and balance context at submission so later schedule or policy changes never
+/// rewrite history. Overlap and exact-duplicate protection is enforced with
+/// transactions plus a partial unique index for active requests.
+model LeaveRequest {
+  id                        String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId            String                   @db.Uuid
+  employeeId                String                   @db.Uuid
+  leaveTypeId               String                   @db.Uuid
+  leavePolicyId             String?                  @db.Uuid
+  startDate                 DateTime                 @db.Date
+  endDate                   DateTime                 @db.Date
+  totalDays                 Decimal                  @db.Decimal(6, 2)
+  isHalfDay                 Boolean                  @default(false)
+  halfDayPeriod             HalfDayPeriod?
+  reason                    String                   @db.VarChar(1000)
+  status                    LeaveRequestStatus       @default(DRAFT)
+  calculation               Json                     @db.JsonB
+  createdById               String?                  @db.Uuid
+  submittedById             String?                  @db.Uuid
+  submittedAt               DateTime?                @db.Timestamptz(3)
+  reviewedById              String?                  @db.Uuid
+  reviewedAt                DateTime?                @db.Timestamptz(3)
+  reviewNote                String?                  @db.VarChar(1000)
+  cancelledAt               DateTime?                @db.Timestamptz(3)
+  cancellationStatus        LeaveCancellationStatus?
+  cancellationReason        String?                  @db.VarChar(1000)
+  cancellationRequestedAt   DateTime?                @db.Timestamptz(3)
+  cancellationRequestedById String?                  @db.Uuid
+  cancellationReviewedAt    DateTime?                @db.Timestamptz(3)
+  cancellationReviewedById  String?                  @db.Uuid
+  cancellationReviewNote    String?                  @db.VarChar(1000)
+  createdAt                 DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt                 DateTime                 @updatedAt @db.Timestamptz(3)
+
+  organization            Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee                Employee                  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  leaveType               LeaveType                 @relation(fields: [leaveTypeId], references: [id], onDelete: Restrict)
+  leavePolicy             LeavePolicy?              @relation(fields: [leavePolicyId], references: [id], onDelete: SetNull)
+  createdBy               User?                     @relation("LeaveRequestCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  submittedBy             User?                     @relation("LeaveRequestSubmittedBy", fields: [submittedById], references: [id], onDelete: SetNull)
+  reviewedBy              User?                     @relation("LeaveRequestReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  cancellationRequestedBy User?                     @relation("LeaveCancellationRequestedBy", fields: [cancellationRequestedById], references: [id], onDelete: SetNull)
+  cancellationReviewedBy  User?                     @relation("LeaveCancellationReviewer", fields: [cancellationReviewedById], references: [id], onDelete: SetNull)
+  balanceTransactions     LeaveBalanceTransaction[]
+  attendanceRecords       AttendanceRecord[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, employeeId, startDate])
+  @@index([organizationId, leaveTypeId, status])
+  @@index([leavePolicyId])
+  @@index([reviewedById])
+  @@map("leave_requests")
 }

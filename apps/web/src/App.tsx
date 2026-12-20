@@ -18,6 +18,19 @@ import { AttendanceRecordDetailPage } from './pages/attendance/attendance-record
 import { AttendanceScheduleDetailPage } from './pages/attendance/attendance-schedule-detail-page';
 import { AttendanceSchedulesPage } from './pages/attendance/attendance-schedules-page';
 import { LoginPage } from './pages/login-page';
+import { LeaveAssignmentsPage } from './pages/leave/leave-assignments-page';
+import { LeaveInboxPage } from './pages/leave/leave-inbox-page';
+import { LeaveLayout } from './pages/leave/leave-layout';
+import { LeaveMyBalancesPage } from './pages/leave/leave-my-balances-page';
+import { LeaveMyRequestsPage } from './pages/leave/leave-my-requests-page';
+import { LeaveNewRequestPage } from './pages/leave/leave-new-request-page';
+import { LeaveOverviewPage } from './pages/leave/leave-overview-page';
+import { LeavePoliciesPage } from './pages/leave/leave-policies-page';
+import { LeavePolicyDetailPage } from './pages/leave/leave-policy-detail-page';
+import { LeaveReportsPage } from './pages/leave/leave-reports-page';
+import { LeaveRequestDetailPage } from './pages/leave/leave-request-detail-page';
+import { LeaveTeamPage } from './pages/leave/leave-team-page';
+import { LeaveTypesPage } from './pages/leave/leave-types-page';
 import { MemberDetailPage } from './pages/organization/member-detail-page';
 import { MembersPage } from './pages/organization/members-page';
 import { OrganizationLayout } from './pages/organization/organization-layout';
@@ -236,6 +249,158 @@ export function App() {
                       element={
                         <PermissionGate permission="attendance.manage">
                           <AttendancePolicyPage />
+                        </PermissionGate>
+                      }
+                    />
+                  </Route>
+
+                  <Route path="leave" element={<LeaveLayout />}>
+                    <Route
+                      index
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'leave.view',
+                            'leave.manage',
+                            'leave.types.manage',
+                            'leave.policies.manage',
+                            'leave.balances.view',
+                            'leave.balances.adjust',
+                            'leave.requests.view',
+                            'leave.requests.create',
+                            'leave.requests.approve',
+                            'leave.requests.cancel',
+                            'leave.reports.view',
+                            'leave.self_view',
+                            'leave.self_request',
+                          ]}
+                        >
+                          <LeaveOverviewPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="new"
+                      element={
+                        <PermissionGate permission="leave.self_request">
+                          <LeaveNewRequestPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="requests"
+                      element={
+                        <PermissionGate permissions={['leave.self_view', 'leave.self_request']}>
+                          <LeaveMyRequestsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="requests/:requestId"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'leave.self_view',
+                            'leave.self_request',
+                            'leave.requests.view',
+                            'leave.view',
+                            'leave.manage',
+                            'leave.requests.approve',
+                          ]}
+                        >
+                          <LeaveRequestDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="balances"
+                      element={
+                        <PermissionGate permissions={['leave.self_view', 'leave.self_request']}>
+                          <LeaveMyBalancesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="inbox"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'leave.requests.view',
+                            'leave.requests.approve',
+                            'leave.requests.create',
+                            'leave.view',
+                            'leave.manage',
+                          ]}
+                        >
+                          <LeaveInboxPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="team"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'leave.balances.view',
+                            'leave.balances.adjust',
+                            'leave.view',
+                            'leave.manage',
+                          ]}
+                        >
+                          <LeaveTeamPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="types"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'leave.types.manage',
+                            'leave.policies.manage',
+                            'leave.view',
+                            'leave.manage',
+                          ]}
+                        >
+                          <LeaveTypesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="policies"
+                      element={
+                        <PermissionGate
+                          permissions={['leave.policies.manage', 'leave.view', 'leave.manage']}
+                        >
+                          <LeavePoliciesPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="policies/:policyId"
+                      element={
+                        <PermissionGate
+                          permissions={['leave.policies.manage', 'leave.view', 'leave.manage']}
+                        >
+                          <LeavePolicyDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="assignments"
+                      element={
+                        <PermissionGate
+                          permissions={['leave.policies.manage', 'leave.view', 'leave.manage']}
+                        >
+                          <LeaveAssignmentsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="reports"
+                      element={
+                        <PermissionGate permissions={['leave.reports.view', 'leave.manage']}>
+                          <LeaveReportsPage />
                         </PermissionGate>
                       }
                     />

@@ -157,12 +157,12 @@ export function Sidebar({ open, onClose, onNavigate }: SidebarProps) {
             </div>
           ) : null}
           <div className="flex items-center justify-between font-mono text-[8px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Phase 5 · Attendance</span>
+            <span>Phase 6 · Leave</span>
             <span>v0.1.0</span>
           </div>
           <p className="mt-3 text-[10px] leading-5 text-bone-400">
-            Attendance records, schedules, holidays, and corrections are live and stay scoped to the
-            active organization.
+            Leave requests, balances, policies, and approvals are live and stay scoped to the active
+            organization.
           </p>
           <div className="mt-4 flex items-center gap-2">
             <span className="h-px flex-1 bg-bone-50/10" />

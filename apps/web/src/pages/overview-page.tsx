@@ -56,13 +56,24 @@ const foundationAreas: FoundationArea[] = [
     status: 'Live',
     tone: 'sage',
   },
+  {
+    index: '06',
+    title: 'Leave & workflows',
+    description:
+      'Leave types, policies, effective-dated assignments, append-only balance ledgers, calculated leave requests, approvals, cancellations, attendance linkage, and reports.',
+    status: 'Live',
+    tone: 'sage',
+  },
 ];
 
 const foundationNotes: Array<[string, string]> = [
   ['API', 'Express 5 with typed contracts, centralized errors, and tenant middleware.'],
   ['Data', 'PostgreSQL 17 with Prisma 7 migrations and tenant-scoped constraints.'],
   ['Interface', 'React 19, Vite 8, and a token-driven Tailwind system.'],
-  ['Boundary', 'Leave, payroll, biometrics, and self-service expansion remain future phases.'],
+  [
+    'Boundary',
+    'Payroll, performance, recruitment, biometrics, and external integrations remain future phases.',
+  ],
 ];
 
 function HeroComposition() {
@@ -131,11 +142,11 @@ export function OverviewPage() {
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 5 adds attendance, schedules, holidays, and an audited correction workflow."
+        description="A considered foundation for the systems that hold an organization together. Phase 6 adds leave types, policies, assignments, balance ledgers, calculated requests, approvals, cancellations, and reports."
         actions={
           <Badge tone="sage">
             <StatusDot tone="up" />
-            Phase 5 · Attendance
+            Phase 6 · Leave management
           </Badge>
         }
       />

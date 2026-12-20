@@ -228,7 +228,7 @@ describeWithDatabase('organization management and RBAC API', () => {
     expect(byKey.admin?.permissions.length).toBe(
       DEFAULT_ROLE_DEFINITIONS.find((role) => role.key === 'admin')?.permissions.length,
     );
-    expect(byKey.employee?.permissions).toHaveLength(3);
+    expect(byKey.employee?.permissions).toHaveLength(5);
 
     expect(owner.data.memberships[0]?.role?.permissions).toEqual([...PERMISSION_KEYS]);
 
@@ -434,6 +434,8 @@ describeWithDatabase('organization management and RBAC API', () => {
       'organization.view',
       'attendance.self_check_in',
       'attendance.self_view',
+      'leave.self_view',
+      'leave.self_request',
     ]);
 
     const context = await getCurrentContext(employee.agent);
@@ -808,7 +810,7 @@ describeWithDatabase('organization management and RBAC API', () => {
       include: { permissions: true },
     });
     expect(repaired).toHaveLength(5);
-    expect(repaired.find((role) => role.key === 'employee')?.permissions).toHaveLength(3);
+    expect(repaired.find((role) => role.key === 'employee')?.permissions).toHaveLength(5);
     const repairedAssignments = repaired
       .filter((role) => role.isSystem)
       .reduce((total, role) => total + role.permissions.length, 0);

@@ -2,16 +2,21 @@
 
 A production-oriented, multi-tenant HRMS platform built as an npm-workspaces monorepo.
 
-**Status: Phase 5 — Attendance Management.** Phase 1 established the application shell,
-contracts, data model, tooling, and design language. Phase 2 added secure accounts, organization
-onboarding, database-backed sessions, and authenticated routes. Phase 3 added a system permission
-catalog, organization-scoped roles, member and role administration, tenant switching, and an
-append-only audit log. Phase 4 added employee records, the employee directory and profiles,
-department and job-title management, reporting lines, and the soft termination/restore lifecycle.
-Phase 5 adds organization-local attendance, self-service check-in/check-out, effective-dated work
-schedules, schedule assignments, holidays, a configurable attendance policy, a centralized rules
-engine, and an audited correction workflow. Leave, payroll, invitations, documents, performance,
-recruitment, biometrics, geofencing, and external integrations remain intentionally out of scope.
+**Status: Phase 6 — Leave Management & Leave Workflows.** Phase 1 established the application
+shell, contracts, data model, tooling, and design language. Phase 2 added secure accounts,
+organization onboarding, database-backed sessions, and authenticated routes. Phase 3 added a
+system permission catalog, organization-scoped roles, member and role administration, tenant
+switching, and an append-only audit log. Phase 4 added employee records, the employee directory
+and profiles, department and job-title management, reporting lines, and the soft
+termination/restore lifecycle. Phase 5 added organization-local attendance, self-service
+check-in/check-out, effective-dated work schedules, schedule assignments, holidays, a configurable
+attendance policy, a centralized rules engine, and an audited correction workflow. Phase 6 adds
+leave types, leave policies, effective-dated policy assignments, an append-only leave ledger and
+derived balances, leave requests with calculations and approval workflows, cancellation approval
+and reversal, attendance integration, self-service and management screens, and leave reports.
+Payroll, invitations, documents, performance, recruitment, biometrics, geofencing, external
+calendar and messaging integrations, and automatic accrual schedulers remain intentionally out of
+scope.
 
 ---
 
@@ -30,7 +35,7 @@ recruitment, biometrics, geofencing, and external integrations remain intentiona
   credential or session data in API responses or request logs.
 - A Prisma 7 schema and committed PostgreSQL migrations for organizations, users, credentials,
   memberships, roles, permissions, role grants, sessions, departments, job titles, employees,
-  employee numbering, and audit events.
+  employee numbering, attendance, leave, and audit events.
 - System-defined permission catalog covering organization, member, role, employee, department,
   job-title, attendance, leave, payroll, and reporting modules.
 - Organization-scoped roles with an immutable system baseline (Owner, Admin, HR Manager,
@@ -55,9 +60,29 @@ recruitment, biometrics, geofencing, and external integrations remain intentiona
   retained original values, transactional application through the rules engine, and self-approval
   protection.
 - Attendance-specific permissions (`attendance.view`, `attendance.manage`,
-  `attendance.self_check_in`, `attendance.self_view`) seeded idempotently with the default roles.
+  `attendance.self_check_in`, `attendance.self_view`) and leave-specific permissions
+  (`leave.view`, `leave.manage`, `leave.types.manage`, `leave.policies.manage`,
+  `leave.balances.view`, `leave.balances.adjust`, `leave.requests.view`,
+  `leave.requests.create`, `leave.requests.approve`, `leave.requests.cancel`,
+  `leave.reports.view`, `leave.self_view`, `leave.self_request`) seeded idempotently with the
+  default roles.
 - Attendance API, dashboard, daily table, employee history, schedule directory/editor, assignment
   management, holiday calendar, correction inbox/detail, and policy settings in the web app.
+- Tenant-scoped leave types, policies, and effective-dated policy assignments with overlap,
+  applicability, employment-date, and effective-date validation.
+- An append-only leave balance ledger with manual opening, grant, adjustment, and carry-forward
+  entries, compensating reversal entries, derived balance projections, and no automatic accrual
+  scheduler.
+- Leave request calculations that exclude organization and department holidays and schedule weekly
+  offs, support organization time zones, half-days, configurable leave years, employment
+  boundaries, consecutive-day limits, duplicate/overlap rejection, and balance sufficiency checks.
+- Explicit leave request transitions (`DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`),
+  reviewer history, self-approval protection, cancellation requests requiring approval when the
+  policy demands it, and ledger reversal with safe attendance cleanup on approved cancellations.
+- Attendance integration that creates `ON_LEAVE` rows only where no record exists, never overwrites
+  check-in/check-out data or corrections, and flags existing records as conflicts.
+- Leave self-service (balances, requests, live preview, history, cancellation) and management
+  screens (overview, inbox, requests, employee balances, types, policies, assignments, reports).
 - Department and job-title directories with create, update, activate, and deactivate operations.
   Deactivation is blocked while non-terminated employees reference the record; history is
   preserved rather than deleted.
@@ -70,11 +95,12 @@ recruitment, biometrics, geofencing, and external integrations remain intentiona
 - Last-owner protection using a transaction with a row lock; concurrent demotions cannot leave
   an organization without an owner.
 - An append-only audit trail for settings changes, member role changes, member removals, role
-  create/update/delete operations, all Phase 4 employee, department, and job-title actions, and
-  all Phase 5 attendance, correction, schedule, assignment, holiday, and policy actions.
+  create/update/delete operations, all Phase 4 employee, department, and job-title actions, all
+  Phase 5 attendance, correction, schedule, assignment, holiday, and policy actions, and all
+  Phase 6 leave type, policy, assignment, balance, request, cancellation, and decision actions.
 - Shared TypeScript types and Zod contracts for auth inputs, organization management payloads,
-  people-domain inputs and responses, attendance inputs/queries/projections, permission keys, and
-  safe response projections.
+  people-domain inputs and responses, attendance inputs/queries/projections, leave inputs, queries,
+  calculations, reports and projections, permission keys, and safe response projections.
 - ESLint, Prettier, Vitest, Supertest, Docker Compose, and CI.
 
 ## Architecture
@@ -92,23 +118,24 @@ PeopleCore/
 │   │   │   ├── config/         # Environment loading + validation
 │   │   │   ├── db/             # Prisma client and PostgreSQL adapter
 │   │   │   ├── http/           # API errors and response helpers
+│   │   │   ├── leave/          # Leave types, policies, balances, requests, reports
 │   │   │   ├── lib/            # Logger, timeout, Prisma error helpers
 │   │   │   ├── middleware/     # Request ID, auth, tenant, rate limit, errors, 404
 │   │   │   ├── people/         # Employee, department, and job-title services
 │   │   │   ├── rbac/           # Seed, authorization, organization service, audit
-│   │   │   ├── routes/         # Health, auth, organization, people, attendance routes
+│   │   │   ├── routes/         # Health, auth, organization, people, attendance, leave routes
 │   │   │   ├── app.ts          # Express application factory
 │   │   │   └── index.ts        # Bootstrap + graceful shutdown
-│   │   └── test/               # Health, auth, environment, organization, people, attendance tests
+│   │   └── test/               # Health, auth, environment, organization, people, attendance, leave tests
 │   └── web/                    # React application
 │       ├── public/
 │       └── src/
 │           ├── auth/           # Provider, hooks, guards
-│           ├── components/     # Shell, forms, people/attendance UI, primitives
+│           ├── components/     # Shell, forms, people/attendance/leave UI, primitives
 │           ├── content/        # Planned-page content
 │           ├── hooks/          # System status polling
-│           ├── lib/            # API clients, errors, permissions, navigation, attendance helpers
-│           └── pages/          # Auth, overview, organization, people, attendance, design, 404
+│           ├── lib/            # API clients, errors, permissions, navigation, attendance/leave helpers
+│           └── pages/          # Auth, overview, organization, people, attendance, leave, design, 404
 ├── packages/
 │   └── shared/                 # Contracts, domain types, Zod utilities
 ├── .github/workflows/ci.yml
@@ -268,30 +295,30 @@ Permissions are global, system-defined definitions. They are grouped by module a
 `<module>.<action>` naming convention. Roles are organization-scoped and grant permissions
 through `RolePermission` rows.
 
-| Module       | Permissions                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------ |
-| Organization | `organization.view`, `organization.update`                                                 |
-| Members      | `members.view`, `members.manage`                                                           |
-| Roles        | `roles.view`, `roles.manage`                                                               |
-| Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete`               |
-| Departments  | `departments.manage`                                                                       |
-| Job titles   | `job_titles.manage`                                                                        |
-| Attendance   | `attendance.view`, `attendance.manage`, `attendance.self_check_in`, `attendance.self_view` |
-| Leave        | `leave.view`, `leave.manage`                                                               |
-| Payroll      | `payroll.view`, `payroll.manage`                                                           |
-| Reports      | `reports.view`                                                                             |
+| Module       | Permissions                                                                                                                                                                                                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organization | `organization.view`, `organization.update`                                                                                                                                                                                                                                                    |
+| Members      | `members.view`, `members.manage`                                                                                                                                                                                                                                                              |
+| Roles        | `roles.view`, `roles.manage`                                                                                                                                                                                                                                                                  |
+| Employees    | `employees.view`, `employees.create`, `employees.update`, `employees.delete`                                                                                                                                                                                                                  |
+| Departments  | `departments.manage`                                                                                                                                                                                                                                                                          |
+| Job titles   | `job_titles.manage`                                                                                                                                                                                                                                                                           |
+| Attendance   | `attendance.view`, `attendance.manage`, `attendance.self_check_in`, `attendance.self_view`                                                                                                                                                                                                    |
+| Leave        | `leave.view`, `leave.manage`, `leave.types.manage`, `leave.policies.manage`, `leave.balances.view`, `leave.balances.adjust`, `leave.requests.view`, `leave.requests.create`, `leave.requests.approve`, `leave.requests.cancel`, `leave.reports.view`, `leave.self_view`, `leave.self_request` |
+| Payroll      | `payroll.view`, `payroll.manage`                                                                                                                                                                                                                                                              |
+| Reports      | `reports.view`                                                                                                                                                                                                                                                                                |
 
 ### Default roles
 
 Every organization receives four immutable system roles. Registration seeds them, and startup
 seeding repairs any organization missing part of the baseline without duplicating grants.
 
-| Role       | Key          | Default permissions                                                                                                                                                                                                                         |
-| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Owner      | `owner`      | Full catalog                                                                                                                                                                                                                                |
-| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `attendance.self_check_in`, `attendance.self_view`, `reports.view` |
-| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, all attendance permissions, all leave permissions, and `reports.view`. Payroll is excluded.                                       |
-| Employee   | `employee`   | `organization.view`, `attendance.self_check_in`, `attendance.self_view`                                                                                                                                                                     |
+| Role       | Key          | Default permissions                                                                                                                                                                                                                                                                  |
+| ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Owner      | `owner`      | Full catalog                                                                                                                                                                                                                                                                         |
+| Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `attendance.self_check_in`, `attendance.self_view`, `leave.self_view`, `leave.self_request`, `reports.view` |
+| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, all attendance permissions, all leave permissions, and `reports.view`. Payroll is excluded.                                                                                |
+| Employee   | `employee`   | `organization.view`, `attendance.self_check_in`, `attendance.self_view`, `leave.self_view`, `leave.self_request`                                                                                                                                                                     |
 
 Custom roles are created inside one organization, may use any non-system key, and can be
 renamed, re-permissioned, or deleted when no membership references them. System roles cannot be
@@ -432,6 +459,67 @@ EMPLOYEE_TERMINATED`.
   decision timestamps, review note, and both snapshots are retained. Every decision and the
   resulting record update are written in one transaction with the audit event.
 
+### Leave management rules
+
+- Leave types belong to one organization and have a unique code per tenant plus `isPaid`,
+  `allowHalfDay`, `requiresApproval`, and `applicableEmploymentTypes`. Deactivating a type is
+  blocked while current/future policy assignments or pending requests reference it.
+- A leave policy belongs to one leave type and defines the leave-year start month (1–12),
+  annual entitlement, manual or annual grant method metadata, carry-forward enablement and cap,
+  maximum consecutive days, negative-balance permission, cancellation-approval requirement, and
+  inclusive effective dates. Policies are deactivated rather than deleted and cannot be
+  deactivated while active assignments or pending requests reference them.
+- Policy assignments connect one employee to one policy and denormalize `leaveTypeId`. They are
+  effective-dated with inclusive dates, must fit inside both the policy effective window and the
+  employee's employment window, may not overlap another assignment for the same employee and leave
+  type, and are protected by a partial unique index for open-ended assignments. Ending an
+  assignment sets an inclusive end date once.
+- Calculation is date-only in the organization time zone. A request resolves the policy assignment
+  covering every date, the effective work schedule for each date, organization and department
+  holidays, and schedule weekly offs. Holidays and weekly offs are excluded from consumption; an
+  uncovered non-holiday date, a request crossing a leave-year boundary, an invalid date range, a
+  pre-joining date, a post-termination date, a half-day on a non-working date or for a disallowed
+  type, a duplicate active request, an overlap with another active request, a consecutive-day
+  limit breach, an inactive/unassigned type, or a type not applicable to the employment type is
+  rejected with a stable conflict code.
+- A request calculation is snapshotted as JSON and recalculated from scratch on submission. The
+  snapshot records total days, working dates, excluded dates, leave type, policy summary, and the
+  schedule identifiers used. Requests are `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, or
+  `CANCELLED`; only explicit transitions are allowed. Drafts are created with `submitNow: false`
+  and auto-approve on submit when the leave type has `requiresApproval: false`.
+- Balances are a derived projection recomputed from the append-only
+  `leave_balance_transactions` ledger plus pending requests. Ledger quantities are signed days:
+  credits are positive, `LEAVE_USED` is negative, and `LEAVE_REVERSAL` is a positive compensating
+  entry. There is no automatic accrual scheduler; opening balances, grants, adjustments, and
+  carry-forwards are manual ledger entries. Opening balances are positive and unique per
+  employee/type/leave year; carry-forward requires policy enablement and respects the cap;
+  adjustments are signed and non-zero; adjustments that would make the available balance negative
+  are rejected unless the policy allows negative balances. Corrections never edit existing ledger
+  rows. `availableBalance` is the ledger net, `pendingBalance` sums pending requests, and
+  `remainingBalance = availableBalance - pendingBalance`.
+- Submission, approval, rejection, cancellation, and balance adjustments run under an
+  organization-scoped transaction advisory lock. Approval re-checks sufficiency unless the policy
+  allows negative balances or the leave type is unpaid, rejects self-approval when the reviewer is
+  linked to the requesting employee, and writes the leave ledger usage entry and audit event in
+  the same transaction. Approval creates `ON_LEAVE` attendance rows only where no record exists
+  for that working date, using the `ADMIN` source and the leave request reference; existing
+  check-ins, check-outs, and corrected records are never overwritten and are returned as
+  attendance conflicts.
+- Cancelling a `DRAFT` or `PENDING` request is direct. Cancelling an `APPROVED` request creates a
+  pending cancellation when the snapshotted policy requires cancellation approval; otherwise it
+  cancels directly. Approving a cancellation (or direct approved cancellation) adds a
+  compensating `LEAVE_REVERSAL` ledger entry and removes only untouched auto-created `ON_LEAVE`
+  rows tied to that request. Rows with check-in/check-out, corrections, or another source are
+  preserved. Rejecting a cancellation request leaves the approved leave in place; cancellation
+  reviewers cannot be the employee on the request.
+- Self-service routes resolve the linked employee from the authenticated user, reject another
+  employee identifier, and require `leave.self_view` / `leave.self_request`. Management routes use
+  the granular leave permissions (with `leave.view`/`leave.manage` compatibility where documented)
+  and tenant-scoped resource lookups. Reports require `leave.reports.view` or `leave.manage`.
+- Every leave mutation writes its audit event in the same transaction as the change. Audit
+  metadata carries identifiers, dates, day quantities, statuses, and field names only—never
+  secrets, session tokens, or credential material.
+
 ### Audit log
 
 `AuditLog` is append-only through the application. It records the actor user, organization,
@@ -468,6 +556,23 @@ session tokens, or password material are stored. Recorded actions:
 - `SCHEDULE_ASSIGNMENT_ENDED`
 - `HOLIDAY_CREATED`
 - `HOLIDAY_UPDATED`
+- `LEAVE_TYPE_CREATED`
+- `LEAVE_TYPE_UPDATED`
+- `LEAVE_TYPE_STATUS_CHANGED`
+- `LEAVE_POLICY_CREATED`
+- `LEAVE_POLICY_UPDATED`
+- `LEAVE_POLICY_STATUS_CHANGED`
+- `LEAVE_POLICY_ASSIGNED`
+- `LEAVE_POLICY_ASSIGNMENT_ENDED`
+- `LEAVE_BALANCE_ADJUSTED`
+- `LEAVE_REQUEST_CREATED`
+- `LEAVE_REQUEST_SUBMITTED`
+- `LEAVE_REQUEST_APPROVED`
+- `LEAVE_REQUEST_REJECTED`
+- `LEAVE_REQUEST_CANCELLED`
+- `LEAVE_CANCELLATION_REQUESTED`
+- `LEAVE_CANCELLATION_APPROVED`
+- `LEAVE_CANCELLATION_REJECTED`
 
 There is intentionally no audit read endpoint in this phase; records are queryable directly in
 the database for operations and future reporting.
@@ -863,71 +968,264 @@ Common Phase 5 failures:
 - `409 HOLIDAY_DATE_IN_USE` — duplicate holiday for the same date and scope.
 - `422 VALIDATION_ERROR` — invalid date, time zone, working day, threshold, enum, or pagination.
 
+### Leave management
+
+All leave routes are mounted under `/api/organizations/current/leave` and are scoped to the
+active organization derived from the session. Cross-tenant leave type, policy, assignment,
+employee, balance, or request identifiers return `404 NOT_FOUND`. Self-service routes resolve the
+linked employee from the authenticated user; management create/preview routes accept an optional
+`employeeId` (and otherwise resolve the actor's linked employee). All leave mutations take a
+transaction-scoped organization advisory lock where concurrency matters (submission, review,
+cancellation, and ledger adjustments) and write audit events in the same transaction.
+
+| Method  | Path                                        | Permission                                                                            | Purpose                                                      |
+| ------- | ------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `GET`   | `/me/balances`                              | `leave.self_view` / `leave.self_request`                                              | Own balances, assignments, and selected leave year           |
+| `GET`   | `/me/transactions`                          | `leave.self_view` / `leave.self_request`                                              | Own paginated leave ledger                                   |
+| `GET`   | `/me/requests`                              | `leave.self_view` / `leave.self_request`                                              | Own paginated leave requests                                 |
+| `POST`  | `/me/requests/preview`                      | `leave.self_request`                                                                  | Calculate days and projected balance without saving          |
+| `POST`  | `/me/requests`                              | `leave.self_request`                                                                  | Create a draft or submit an own request                      |
+| `GET`   | `/me/requests/:requestId`                   | `leave.self_view` / `leave.self_request`                                              | Own request detail with calculation and conflicts            |
+| `POST`  | `/me/requests/:requestId/submit`            | `leave.self_request`                                                                  | Submit an own draft after recalculation                      |
+| `POST`  | `/me/requests/:requestId/cancel`            | `leave.self_request`                                                                  | Cancel an own request or request approved-leave cancellation |
+| `GET`   | `/employees`                                | leave management view/report/create/adjust permissions                                | Tenant employee selector                                     |
+| `GET`   | `/types`                                    | leave view/manage/self/request permissions (not reports-only)                         | List leave types                                             |
+| `POST`  | `/types`                                    | `leave.types.manage` / `leave.manage`                                                 | Create a leave type                                          |
+| `GET`   | `/types/:typeId`                            | same as `GET /types`                                                                  | Leave type detail                                            |
+| `PATCH` | `/types/:typeId`                            | `leave.types.manage` / `leave.manage`                                                 | Update a leave type                                          |
+| `PATCH` | `/types/:typeId/status`                     | `leave.types.manage` / `leave.manage`                                                 | Activate or deactivate                                       |
+| `GET`   | `/policies`                                 | `leave.view` / `leave.manage` / `leave.policies.manage` / balance or self permissions | List leave policies                                          |
+| `POST`  | `/policies`                                 | `leave.policies.manage` / `leave.manage`                                              | Create a leave policy                                        |
+| `GET`   | `/policies/:policyId`                       | same as `GET /policies`                                                               | Policy detail and assignments                                |
+| `PATCH` | `/policies/:policyId`                       | `leave.policies.manage` / `leave.manage`                                              | Update policy rules                                          |
+| `PATCH` | `/policies/:policyId/status`                | `leave.policies.manage` / `leave.manage`                                              | Activate or deactivate                                       |
+| `POST`  | `/policies/:policyId/assignments`           | `leave.policies.manage` / `leave.manage`                                              | Assign a policy to an employee                               |
+| `GET`   | `/assignments`                              | same as `GET /policies`                                                               | List assignments with optional ended filter                  |
+| `PATCH` | `/assignments/:assignmentId/end`            | `leave.policies.manage` / `leave.manage`                                              | End an open assignment                                       |
+| `POST`  | `/balances/adjustments`                     | `leave.balances.adjust` / `leave.manage`                                              | Manual opening, grant, adjustment, or carry-forward entry    |
+| `GET`   | `/balances/:employeeId`                     | `leave.balances.view` / `leave.view` / `leave.manage` / `leave.balances.adjust`       | Employee balances for a leave year                           |
+| `GET`   | `/balances/:employeeId/transactions`        | same as `GET /balances/:employeeId`                                                   | Employee paginated ledger                                    |
+| `GET`   | `/requests`                                 | `leave.requests.view` / `leave.view` / `leave.manage` / `leave.requests.approve`      | Filter, search, sort, and paginate requests                  |
+| `POST`  | `/requests/preview`                         | `leave.requests.create` / `leave.manage`                                              | Management calculation preview                               |
+| `POST`  | `/requests`                                 | `leave.requests.create` / `leave.manage`                                              | Create a management draft or submission                      |
+| `GET`   | `/requests/:requestId`                      | same as `GET /requests`                                                               | Management request detail                                    |
+| `POST`  | `/requests/:requestId/submit`               | `leave.requests.create` / `leave.manage`                                              | Submit a draft                                               |
+| `POST`  | `/requests/:requestId/approve`              | `leave.requests.approve` / `leave.manage`                                             | Approve a pending request                                    |
+| `POST`  | `/requests/:requestId/reject`               | `leave.requests.approve` / `leave.manage`                                             | Reject a pending request                                     |
+| `POST`  | `/requests/:requestId/cancel`               | `leave.requests.cancel` / `leave.manage`                                              | Cancel or request cancellation                               |
+| `POST`  | `/requests/:requestId/cancellation/approve` | `leave.requests.approve` / `leave.manage`                                             | Approve a pending cancellation                               |
+| `POST`  | `/requests/:requestId/cancellation/reject`  | `leave.requests.approve` / `leave.manage`                                             | Reject a pending cancellation                                |
+| `GET`   | `/reports/pending`                          | `leave.reports.view` / `leave.manage`                                                 | Pending queue with totals by leave type and department       |
+| `GET`   | `/reports/employees`                        | `leave.reports.view` / `leave.manage`                                                 | Approved and pending days per employee                       |
+| `GET`   | `/reports/departments`                      | `leave.reports.view` / `leave.manage`                                                 | Approved and pending days per department                     |
+| `GET`   | `/reports/utilization`                      | `leave.reports.view` / `leave.manage`                                                 | Approved days and requests per leave type                    |
+
+`/me/balances` and `/me/transactions` accept `leaveYear`; transaction endpoints also accept
+`leaveTypeId`, `page`, and `pageSize` (1–100). `/me/requests` accepts `status`, `leaveTypeId`,
+`page`, and `pageSize`. Management `/requests` accepts `status`, `employeeId`, `departmentId`,
+`leaveTypeId`, `from`, `to`, `search`, `sortBy` (`submittedAt`, `startDate`, `employeeName`,
+`status`), `sortDirection`, `page`, and `pageSize`; `to` before `from` is rejected. `/employees`
+accepts `search`, `departmentId`, and `includeTerminated` (default false). `/assignments` accepts
+`employeeId`, `leaveTypeId`, and `includeEnded`. Report endpoints other than pending require `from`
+and `to` and accept optional `departmentId` and `leaveTypeId`; report days come from each request's
+snapshotted working dates intersected with the range (half-days count 0.5).
+
+Leave type create/update accepts:
+
+```json
+{
+  "name": "Annual leave",
+  "code": "ANNUAL",
+  "description": "Planned vacation",
+  "isPaid": true,
+  "allowHalfDay": true,
+  "requiresApproval": true,
+  "applicableEmploymentTypes": ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERN"]
+}
+```
+
+Leave policy create accepts:
+
+```json
+{
+  "leaveTypeId": "…",
+  "name": "Standard annual leave",
+  "leaveYearStartMonth": 1,
+  "annualEntitlementDays": 20,
+  "grantMethod": "MANUAL",
+  "carryForwardAllowed": true,
+  "maxCarryForwardDays": 5,
+  "maxConsecutiveDays": 15,
+  "allowNegativeBalance": false,
+  "requiresCancellationApproval": true,
+  "effectiveFrom": "2026-01-01",
+  "effectiveTo": null
+}
+```
+
+Policy assignment create accepts
+`{ "employeeId": "…", "effectiveFrom": "2026-01-01", "effectiveTo": null }`; ending accepts
+`{ "effectiveTo": "2026-12-31" }`. Balance adjustments accept:
+
+```json
+{
+  "employeeId": "…",
+  "leaveTypeId": "…",
+  "effectiveDate": "2026-01-01",
+  "transactionType": "OPENING",
+  "quantity": 20,
+  "reason": "Initial annual entitlement"
+}
+```
+
+`transactionType` is one of `OPENING`, `GRANT`, `ADJUSTMENT`, or `CARRY_FORWARD`; quantities are
+signed multiples of 0.5 and must be non-zero. Request preview/create accepts:
+
+```json
+{
+  "leaveTypeId": "…",
+  "startDate": "2026-05-04",
+  "endDate": "2026-05-06",
+  "isHalfDay": false,
+  "halfDayPeriod": null,
+  "reason": "Family trip",
+  "submitNow": true
+}
+```
+
+Management create/preview also accept optional `employeeId`. Review decisions accept an optional
+`{ "reviewNote": "Approved with handover plan." }`. Cancellation accepts a required
+`{ "reason": "Plans changed." }` (minimum 5 characters).
+
+Common Phase 6 failures:
+
+- `409 LEAVE_TYPE_CODE_IN_USE`, `409 LEAVE_TYPE_IN_USE`, `409 LEAVE_TYPE_INACTIVE`,
+  `409 LEAVE_TYPE_NOT_APPLICABLE` — leave type conflict or applicability.
+- `409 LEAVE_POLICY_NAME_IN_USE`, `409 LEAVE_POLICY_IN_USE`, `409 LEAVE_POLICY_INACTIVE`,
+  `409 LEAVE_POLICY_NOT_EFFECTIVE` — policy conflict or effective window.
+- `409 LEAVE_POLICY_ASSIGNMENT_OVERLAP`, `409 LEAVE_POLICY_ASSIGNMENT_INVALID_DATE_RANGE`,
+  `409 LEAVE_POLICY_ASSIGNMENT_OUTSIDE_EMPLOYMENT`, `409 LEAVE_POLICY_ASSIGNMENT_ALREADY_ENDED` —
+  assignment conflict.
+- `409 LEAVE_NO_SCHEDULE`, `409 LEAVE_DATE_RANGE_INVALID`, `409 LEAVE_DATE_RANGE_TOO_LONG`,
+  `409 LEAVE_YEAR_BOUNDARY`, `409 LEAVE_HALF_DAY_NOT_ALLOWED`, `409 LEAVE_HALF_DAY_INVALID`,
+  `409 LEAVE_NON_WORKING_RANGE`, `409 LEAVE_MAX_CONSECUTIVE_EXCEEDED` — calculation rules.
+- `409 LEAVE_BEFORE_JOINING_DATE`, `409 LEAVE_AFTER_EMPLOYMENT_END`,
+  `409 LEAVE_EMPLOYEE_TERMINATED` — employment boundary.
+- `409 LEAVE_OVERLAP`, `409 LEAVE_DUPLICATE_REQUEST` — overlapping or duplicate active request.
+- `409 LEAVE_INSUFFICIENT_BALANCE`, `409 LEAVE_NEGATIVE_BALANCE_BLOCKED`,
+  `409 LEAVE_OPENING_BALANCE_EXISTS`, `409 LEAVE_CARRY_FORWARD_DISABLED`,
+  `409 LEAVE_CARRY_FORWARD_LIMIT`, `409 LEAVE_LEDGER_INVALID` — balance and ledger conflict.
+- `409 LEAVE_REQUEST_NOT_DRAFT`, `409 LEAVE_REQUEST_NOT_PENDING`,
+  `409 LEAVE_REQUEST_NOT_APPROVED`, `409 LEAVE_REQUEST_NOT_CANCELLABLE`,
+  `409 LEAVE_CANCELLATION_NOT_PENDING` — invalid status transition.
+- `409 LEAVE_SELF_APPROVAL` — reviewer is linked to the employee on the request.
+- `409 LEAVE_SELF_NOT_LINKED`, `403 LEAVE_SELF_ACCESS_DENIED` — self-service access.
+- `422 VALIDATION_ERROR` — invalid date, enum, quantity, filter, pagination, or malformed UUID.
+
 ### Error codes
 
-| Code                                     | Typical status | Meaning                                                 |
-| ---------------------------------------- | -------------- | ------------------------------------------------------- |
-| `VALIDATION_ERROR`                       | 422            | Shared Zod validation failed                            |
-| `BAD_REQUEST`                            | 400            | Malformed JSON or request                               |
-| `UNAUTHENTICATED`                        | 401            | Missing, expired, or revoked session                    |
-| `FORBIDDEN`                              | 403            | Missing permission, membership, or active organization  |
-| `PERMISSION_ESCALATION`                  | 403            | Requested permissions exceed the actor's set            |
-| `INVALID_CREDENTIALS`                    | 401            | Generic email/password failure                          |
-| `EMAIL_IN_USE`                           | 409            | Email already belongs to an account                     |
-| `ORGANIZATION_SLUG_IN_USE`               | 409            | Organization slug already exists                        |
-| `ROLE_KEY_IN_USE`                        | 409            | Role key already exists in the organization             |
-| `ROLE_IN_USE`                            | 409            | Role is still assigned to memberships                   |
-| `SYSTEM_ROLE_PROTECTED`                  | 409            | System role cannot be changed or deleted                |
-| `LAST_OWNER_PROTECTED`                   | 409            | Last active owner cannot be removed or demoted          |
-| `WORK_EMAIL_IN_USE`                      | 409            | Work email already used in the organization             |
-| `EMPLOYEE_NUMBER_CONFLICT`               | 409            | Generated employee number collided; retry               |
-| `EMPLOYEE_SELF_MANAGER`                  | 409            | Employee cannot report to themselves                    |
-| `EMPLOYEE_MANAGER_CYCLE`                 | 409            | Reporting line would contain a cycle                    |
-| `EMPLOYEE_MANAGER_INACTIVE`              | 409            | Reporting manager is terminated                         |
-| `EMPLOYEE_DEPARTMENT_INACTIVE`           | 409            | Referenced department is inactive                       |
-| `EMPLOYEE_JOB_TITLE_INACTIVE`            | 409            | Referenced job title is inactive                        |
-| `EMPLOYEE_TERMINATED`                    | 409            | Employee is already terminated                          |
-| `EMPLOYEE_TERMINATED_READ_ONLY`          | 409            | Terminated employee record cannot be edited             |
-| `EMPLOYEE_NOT_TERMINATED`                | 409            | Only terminated employees can be restored               |
-| `EMPLOYEE_DATE_RANGE_INVALID`            | 409            | Employment end date precedes the joining date           |
-| `EMPLOYEE_USER_INVALID`                  | 409            | Login is not an active member or is already linked      |
-| `DEPARTMENT_CODE_IN_USE`                 | 409            | Department code already exists                          |
-| `DEPARTMENT_IN_USE`                      | 409            | Department still has active employees                   |
-| `DEPARTMENT_INACTIVE`                    | 409            | Department is inactive                                  |
-| `JOB_TITLE_CODE_IN_USE`                  | 409            | Job-title code already exists                           |
-| `JOB_TITLE_IN_USE`                       | 409            | Job title still has active employees                    |
-| `JOB_TITLE_INACTIVE`                     | 409            | Job title is inactive                                   |
-| `ATTENDANCE_ALREADY_RECORDED`            | 409            | Attendance already exists for the employee/date         |
-| `ATTENDANCE_DUPLICATE_CHECK_IN`          | 409            | An attendance record is already open or recorded        |
-| `ATTENDANCE_ALREADY_CHECKED_OUT`         | 409            | The record is already checked out                       |
-| `ATTENDANCE_NOT_CHECKED_IN`              | 409            | Check-out requires an open check-in                     |
-| `ATTENDANCE_OPEN_RECORD`                 | 409            | An open record blocks the requested operation           |
-| `ATTENDANCE_INVALID_TIME_RANGE`          | 409            | Check-out is not after check-in                         |
-| `ATTENDANCE_DATE_MISMATCH`               | 409            | Times do not fall on the attendance date                |
-| `ATTENDANCE_EMPLOYEE_TERMINATED`         | 409            | Terminated employees cannot record attendance           |
-| `ATTENDANCE_BEFORE_JOINING_DATE`         | 409            | Attendance predates the joining date                    |
-| `ATTENDANCE_AFTER_EMPLOYMENT_END`        | 409            | Attendance follows the employment end date              |
-| `ATTENDANCE_NO_SCHEDULE`                 | 409            | No schedule is effective for the employee/date          |
-| `ATTENDANCE_NON_WORKING_DAY`             | 409            | Self check-in is disabled on this non-working day       |
-| `ATTENDANCE_SELF_NOT_LINKED`             | 409            | The actor has no linked employee profile                |
-| `ATTENDANCE_SELF_ACCESS_DENIED`          | 403            | The actor attempted to access another employee's record |
-| `ATTENDANCE_POLICY_INVALID`              | 409            | Attendance policy thresholds are invalid                |
-| `ATTENDANCE_CORRECTION_PENDING_EXISTS`   | 409            | A pending correction already exists for the record      |
-| `ATTENDANCE_CORRECTION_NOT_PENDING`      | 409            | Only pending corrections can be reviewed                |
-| `ATTENDANCE_CORRECTION_UNCHANGED`        | 409            | Proposed values match the current record                |
-| `ATTENDANCE_SELF_APPROVAL`               | 409            | Reviewers cannot approve their own correction           |
-| `SCHEDULE_NAME_IN_USE`                   | 409            | Schedule name already exists in the organization        |
-| `SCHEDULE_IN_USE`                        | 409            | Current or future assignments block deactivation        |
-| `SCHEDULE_INACTIVE`                      | 409            | Inactive schedules cannot receive assignments           |
-| `SCHEDULE_ASSIGNMENT_OVERLAP`            | 409            | Assignment dates overlap an existing assignment         |
-| `SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE` | 409            | Assignment end precedes its start                       |
-| `SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT` | 409            | Assignment falls outside employment dates               |
-| `SCHEDULE_ASSIGNMENT_ALREADY_ENDED`      | 409            | Assignment already has an end date                      |
-| `HOLIDAY_DATE_IN_USE`                    | 409            | Duplicate holiday for the same date and scope           |
-| `RATE_LIMITED`                           | 429            | Login rate limit exceeded                               |
-| `NOT_FOUND`                              | 404            | Route, member, or role not found in the resolved tenant |
-| `SERVICE_NOT_READY`                      | 503            | Readiness check failed                                  |
-| `INTERNAL_ERROR`                         | 500            | Safe unexpected-error response                          |
+| Code                                         | Typical status | Meaning                                                 |
+| -------------------------------------------- | -------------- | ------------------------------------------------------- |
+| `VALIDATION_ERROR`                           | 422            | Shared Zod validation failed                            |
+| `BAD_REQUEST`                                | 400            | Malformed JSON or request                               |
+| `UNAUTHENTICATED`                            | 401            | Missing, expired, or revoked session                    |
+| `FORBIDDEN`                                  | 403            | Missing permission, membership, or active organization  |
+| `PERMISSION_ESCALATION`                      | 403            | Requested permissions exceed the actor's set            |
+| `INVALID_CREDENTIALS`                        | 401            | Generic email/password failure                          |
+| `EMAIL_IN_USE`                               | 409            | Email already belongs to an account                     |
+| `ORGANIZATION_SLUG_IN_USE`                   | 409            | Organization slug already exists                        |
+| `ROLE_KEY_IN_USE`                            | 409            | Role key already exists in the organization             |
+| `ROLE_IN_USE`                                | 409            | Role is still assigned to memberships                   |
+| `SYSTEM_ROLE_PROTECTED`                      | 409            | System role cannot be changed or deleted                |
+| `LAST_OWNER_PROTECTED`                       | 409            | Last active owner cannot be removed or demoted          |
+| `WORK_EMAIL_IN_USE`                          | 409            | Work email already used in the organization             |
+| `EMPLOYEE_NUMBER_CONFLICT`                   | 409            | Generated employee number collided; retry               |
+| `EMPLOYEE_SELF_MANAGER`                      | 409            | Employee cannot report to themselves                    |
+| `EMPLOYEE_MANAGER_CYCLE`                     | 409            | Reporting line would contain a cycle                    |
+| `EMPLOYEE_MANAGER_INACTIVE`                  | 409            | Reporting manager is terminated                         |
+| `EMPLOYEE_DEPARTMENT_INACTIVE`               | 409            | Referenced department is inactive                       |
+| `EMPLOYEE_JOB_TITLE_INACTIVE`                | 409            | Referenced job title is inactive                        |
+| `EMPLOYEE_TERMINATED`                        | 409            | Employee is already terminated                          |
+| `EMPLOYEE_TERMINATED_READ_ONLY`              | 409            | Terminated employee record cannot be edited             |
+| `EMPLOYEE_NOT_TERMINATED`                    | 409            | Only terminated employees can be restored               |
+| `EMPLOYEE_DATE_RANGE_INVALID`                | 409            | Employment end date precedes the joining date           |
+| `EMPLOYEE_USER_INVALID`                      | 409            | Login is not an active member or is already linked      |
+| `DEPARTMENT_CODE_IN_USE`                     | 409            | Department code already exists                          |
+| `DEPARTMENT_IN_USE`                          | 409            | Department still has active employees                   |
+| `DEPARTMENT_INACTIVE`                        | 409            | Department is inactive                                  |
+| `JOB_TITLE_CODE_IN_USE`                      | 409            | Job-title code already exists                           |
+| `JOB_TITLE_IN_USE`                           | 409            | Job title still has active employees                    |
+| `JOB_TITLE_INACTIVE`                         | 409            | Job title is inactive                                   |
+| `ATTENDANCE_ALREADY_RECORDED`                | 409            | Attendance already exists for the employee/date         |
+| `ATTENDANCE_DUPLICATE_CHECK_IN`              | 409            | An attendance record is already open or recorded        |
+| `ATTENDANCE_ALREADY_CHECKED_OUT`             | 409            | The record is already checked out                       |
+| `ATTENDANCE_NOT_CHECKED_IN`                  | 409            | Check-out requires an open check-in                     |
+| `ATTENDANCE_OPEN_RECORD`                     | 409            | An open record blocks the requested operation           |
+| `ATTENDANCE_INVALID_TIME_RANGE`              | 409            | Check-out is not after check-in                         |
+| `ATTENDANCE_DATE_MISMATCH`                   | 409            | Times do not fall on the attendance date                |
+| `ATTENDANCE_EMPLOYEE_TERMINATED`             | 409            | Terminated employees cannot record attendance           |
+| `ATTENDANCE_BEFORE_JOINING_DATE`             | 409            | Attendance predates the joining date                    |
+| `ATTENDANCE_AFTER_EMPLOYMENT_END`            | 409            | Attendance follows the employment end date              |
+| `ATTENDANCE_NO_SCHEDULE`                     | 409            | No schedule is effective for the employee/date          |
+| `ATTENDANCE_NON_WORKING_DAY`                 | 409            | Self check-in is disabled on this non-working day       |
+| `ATTENDANCE_SELF_NOT_LINKED`                 | 409            | The actor has no linked employee profile                |
+| `ATTENDANCE_SELF_ACCESS_DENIED`              | 403            | The actor attempted to access another employee's record |
+| `ATTENDANCE_POLICY_INVALID`                  | 409            | Attendance policy thresholds are invalid                |
+| `ATTENDANCE_CORRECTION_PENDING_EXISTS`       | 409            | A pending correction already exists for the record      |
+| `ATTENDANCE_CORRECTION_NOT_PENDING`          | 409            | Only pending corrections can be reviewed                |
+| `ATTENDANCE_CORRECTION_UNCHANGED`            | 409            | Proposed values match the current record                |
+| `ATTENDANCE_SELF_APPROVAL`                   | 409            | Reviewers cannot approve their own correction           |
+| `SCHEDULE_NAME_IN_USE`                       | 409            | Schedule name already exists in the organization        |
+| `SCHEDULE_IN_USE`                            | 409            | Current or future assignments block deactivation        |
+| `SCHEDULE_INACTIVE`                          | 409            | Inactive schedules cannot receive assignments           |
+| `SCHEDULE_ASSIGNMENT_OVERLAP`                | 409            | Assignment dates overlap an existing assignment         |
+| `SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE`     | 409            | Assignment end precedes its start                       |
+| `SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT`     | 409            | Assignment falls outside employment dates               |
+| `SCHEDULE_ASSIGNMENT_ALREADY_ENDED`          | 409            | Assignment already has an end date                      |
+| `HOLIDAY_DATE_IN_USE`                        | 409            | Duplicate holiday for the same date and scope           |
+| `LEAVE_TYPE_CODE_IN_USE`                     | 409            | Leave type code already exists in the organization      |
+| `LEAVE_TYPE_IN_USE`                          | 409            | Active assignments or pending requests block deactivate |
+| `LEAVE_TYPE_INACTIVE`                        | 409            | Leave type is inactive                                  |
+| `LEAVE_TYPE_NOT_APPLICABLE`                  | 409            | Employment type is not eligible for the leave type      |
+| `LEAVE_POLICY_NAME_IN_USE`                   | 409            | Leave policy name already exists in the organization    |
+| `LEAVE_POLICY_IN_USE`                        | 409            | Active assignments or pending requests block deactivate |
+| `LEAVE_POLICY_INACTIVE`                      | 409            | Assigned leave policy is inactive                       |
+| `LEAVE_POLICY_NOT_EFFECTIVE`                 | 409            | Policy or assignment dates are outside its window       |
+| `LEAVE_POLICY_ASSIGNMENT_OVERLAP`            | 409            | Assignment overlaps an existing policy assignment       |
+| `LEAVE_POLICY_ASSIGNMENT_INVALID_DATE_RANGE` | 409            | Assignment end precedes its start                       |
+| `LEAVE_POLICY_ASSIGNMENT_OUTSIDE_EMPLOYMENT` | 409            | Assignment falls outside employment dates               |
+| `LEAVE_POLICY_ASSIGNMENT_ALREADY_ENDED`      | 409            | Assignment already has an end date                      |
+| `LEAVE_NO_SCHEDULE`                          | 409            | No work schedule covers a non-holiday date              |
+| `LEAVE_DATE_RANGE_INVALID`                   | 409            | Request date range is invalid                           |
+| `LEAVE_DATE_RANGE_TOO_LONG`                  | 409            | Request range exceeds the supported calculation window  |
+| `LEAVE_YEAR_BOUNDARY`                        | 409            | Request crosses a leave-year boundary                   |
+| `LEAVE_HALF_DAY_NOT_ALLOWED`                 | 409            | Leave type does not allow half days                     |
+| `LEAVE_HALF_DAY_INVALID`                     | 409            | Half-day request targets invalid or non-working date    |
+| `LEAVE_NON_WORKING_RANGE`                    | 409            | Range contains no working days                          |
+| `LEAVE_BEFORE_JOINING_DATE`                  | 409            | Request predates the joining date                       |
+| `LEAVE_AFTER_EMPLOYMENT_END`                 | 409            | Request follows the employment end date                 |
+| `LEAVE_EMPLOYEE_TERMINATED`                  | 409            | Terminated employee cannot receive leave                |
+| `LEAVE_OVERLAP`                              | 409            | Request overlaps another active leave request           |
+| `LEAVE_DUPLICATE_REQUEST`                    | 409            | Duplicate active request for the same range/period      |
+| `LEAVE_MAX_CONSECUTIVE_EXCEEDED`             | 409            | Leave exceeds the policy consecutive-day limit          |
+| `LEAVE_INSUFFICIENT_BALANCE`                 | 409            | Requested days exceed available balance                 |
+| `LEAVE_NEGATIVE_BALANCE_BLOCKED`             | 409            | Adjustment would make balance negative                  |
+| `LEAVE_OPENING_BALANCE_EXISTS`               | 409            | Opening entry already exists for type/year              |
+| `LEAVE_CARRY_FORWARD_DISABLED`               | 409            | Policy does not allow carry forward                     |
+| `LEAVE_CARRY_FORWARD_LIMIT`                  | 409            | Carry forward exceeds policy cap                        |
+| `LEAVE_REQUEST_NOT_DRAFT`                    | 409            | Only drafts can be submitted                            |
+| `LEAVE_REQUEST_NOT_PENDING`                  | 409            | Only pending requests can be reviewed                   |
+| `LEAVE_REQUEST_NOT_APPROVED`                 | 409            | Operation requires an approved request                  |
+| `LEAVE_REQUEST_NOT_CANCELLABLE`              | 409            | Request can no longer be cancelled                      |
+| `LEAVE_CANCELLATION_NOT_PENDING`             | 409            | No pending cancellation request exists                  |
+| `LEAVE_SELF_APPROVAL`                        | 409            | Reviewer is linked to the requesting employee           |
+| `LEAVE_SELF_NOT_LINKED`                      | 409            | No linked employee profile for self-service             |
+| `LEAVE_SELF_ACCESS_DENIED`                   | 403            | Actor attempted to access another employee's leave      |
+| `LEAVE_LEDGER_INVALID`                       | 409            | Invalid ledger entry or duplicate reversal              |
+| `RATE_LIMITED`                               | 429            | Login rate limit exceeded                               |
+| `NOT_FOUND`                                  | 404            | Route, member, or role not found in the resolved tenant |
+| `SERVICE_NOT_READY`                          | 503            | Readiness check failed                                  |
+| `INTERNAL_ERROR`                             | 500            | Safe unexpected-error response                          |
 
 ### Operational behavior
 
@@ -946,32 +1244,43 @@ Common Phase 5 failures:
 Schema: `apps/server/prisma/schema.prisma`. Connection URLs live in `prisma.config.ts`, as
 required by Prisma 7.
 
-| Model                        | Purpose                                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `Organization`               | Tenant boundary. Unique slug, IANA time zone, timestamps.                                               |
-| `User`                       | Global identity with unique email, names, and Argon2id `passwordHash`.                                  |
-| `Session`                    | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.   |
-| `Membership`                 | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.       |
-| `Role`                       | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.              |
-| `Permission`                 | Global permission definition keyed by the catalog key.                                                  |
-| `RolePermission`             | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                        |
-| `AuditLog`                   | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata.  |
-| `Department`                 | Organization-scoped structure record; unique per `(organizationId, code)`; optional employee head.      |
-| `JobTitle`                   | Organization-scoped title; optional department; unique per `(organizationId, code)`.                    |
-| `Employee`                   | Employment record separate from `User`; unique number, work email, and optional login per organization. |
-| `EmployeeNumberCounter`      | Per-organization monotonic counter used to allocate `EMP-####` numbers atomically.                      |
-| `WorkSchedule`               | Organization-scoped named schedule with time zone, working days, hours, break, grace, and active flag.  |
-| `EmployeeScheduleAssignment` | Effective-dated assignment of a schedule to an employee; inclusive dates; one open assignment max.      |
-| `Holiday`                    | Organization-scoped calendar date with optional department scope and duplicate-date protection.         |
-| `AttendancePolicy`           | One row per organization: full-day/half-day thresholds and non-working-day self check-in policy.        |
-| `AttendanceRecord`           | One employee record per organization-local date with UTC instants and derived minutes/status.           |
-| `AttendanceCorrection`       | Proposed change to a record with original/proposed snapshots, reason, decision, and reviewer.           |
-| `MembershipStatus`           | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
-| `EmploymentType`             | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
-| `EmploymentStatus`           | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
-| `AttendanceStatus`           | `PRESENT`, `LATE`, `HALF_DAY`, `ABSENT`, `ON_LEAVE`, `HOLIDAY`, `WEEKLY_OFF`.                           |
-| `AttendanceSource`           | `WEB`, `ADMIN`, `IMPORT`.                                                                               |
-| `AttendanceCorrectionStatus` | `PENDING`, `APPROVED`, `REJECTED`.                                                                      |
+| Model                         | Purpose                                                                                                 |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Organization`                | Tenant boundary. Unique slug, IANA time zone, timestamps.                                               |
+| `User`                        | Global identity with unique email, names, and Argon2id `passwordHash`.                                  |
+| `Session`                     | Server-held session: unique token hash, expiry, rotation, revocation, client metadata, active tenant.   |
+| `Membership`                  | Connects a `User` to an `Organization`; unique per `(organizationId, userId)`; one optional role.       |
+| `Role`                        | Organization-scoped role definition; unique per `(organizationId, key)`; system or custom.              |
+| `Permission`                  | Global permission definition keyed by the catalog key.                                                  |
+| `RolePermission`              | Join table granting a permission to a role; unique per `(roleId, permissionId)`.                        |
+| `AuditLog`                    | Append-only record of sensitive organization actions with actor, target, timestamp, and safe metadata.  |
+| `Department`                  | Organization-scoped structure record; unique per `(organizationId, code)`; optional employee head.      |
+| `JobTitle`                    | Organization-scoped title; optional department; unique per `(organizationId, code)`.                    |
+| `Employee`                    | Employment record separate from `User`; unique number, work email, and optional login per organization. |
+| `EmployeeNumberCounter`       | Per-organization monotonic counter used to allocate `EMP-####` numbers atomically.                      |
+| `WorkSchedule`                | Organization-scoped named schedule with time zone, working days, hours, break, grace, and active flag.  |
+| `EmployeeScheduleAssignment`  | Effective-dated assignment of a schedule to an employee; inclusive dates; one open assignment max.      |
+| `Holiday`                     | Organization-scoped calendar date with optional department scope and duplicate-date protection.         |
+| `AttendancePolicy`            | One row per organization: full-day/half-day thresholds and non-working-day self check-in policy.        |
+| `AttendanceRecord`            | One employee record per organization-local date with UTC instants and derived minutes/status.           |
+| `AttendanceCorrection`        | Proposed change to a record with original/proposed snapshots, reason, decision, and reviewer.           |
+| `LeaveType`                   | Organization-scoped leave category with pay, half-day, approval, and employment-type rules.             |
+| `LeavePolicy`                 | Entitlement and rule template for one leave type; unique name per organization.                         |
+| `LeavePolicyAssignment`       | Effective-dated employee assignment to a policy for one leave type; overlap protected.                  |
+| `LeaveBalance`                | Recomputed projection of one employee/type/leave-year ledger and pending usage; never edited directly.  |
+| `LeaveBalanceTransaction`     | Append-only signed-day ledger with manual credits, request usage, and compensating reversals.           |
+| `LeaveRequest`                | Leave workflow record with calculation snapshot, status, reviewer history, and cancellation state.      |
+| `MembershipStatus`            | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
+| `EmploymentType`              | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
+| `EmploymentStatus`            | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
+| `AttendanceStatus`            | `PRESENT`, `LATE`, `HALF_DAY`, `ABSENT`, `ON_LEAVE`, `HOLIDAY`, `WEEKLY_OFF`.                           |
+| `AttendanceSource`            | `WEB`, `ADMIN`, `IMPORT`.                                                                               |
+| `AttendanceCorrectionStatus`  | `PENDING`, `APPROVED`, `REJECTED`.                                                                      |
+| `LeaveRequestStatus`          | `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `CANCELLED`.                                                |
+| `LeaveCancellationStatus`     | `PENDING`, `APPROVED`, `REJECTED`.                                                                      |
+| `LeaveBalanceTransactionType` | `OPENING`, `GRANT`, `ADJUSTMENT`, `CARRY_FORWARD`, `LEAVE_USED`, `LEAVE_REVERSAL`.                      |
+| `LeaveGrantMethod`            | `MANUAL`, `ANNUAL_GRANT` (metadata only; no automatic scheduler).                                       |
+| `HalfDayPeriod`               | `MORNING`, `AFTERNOON`.                                                                                 |
 
 Design decisions:
 
@@ -1023,6 +1332,32 @@ Design decisions:
   with their attendance record.
 - The Phase 5 migration is `20261117191029_add_attendance_management`; it adds the enums, tables,
   organization time zone, constraints, indexes, policy backfill, and idempotent permission grants.
+- The Phase 6 migration is `20261124151238_add_leave_management`; it adds the leave enums, tables,
+  `attendance_records.leaveRequestId`, foreign keys, indexes, partial unique indexes for
+  open-ended assignments, one opening ledger row per type/year, and active duplicate request
+  ranges, plus CHECK constraints for quantities, signs, date ranges, half-day shape, and
+  cancellation review metadata. Leave permissions are seeded idempotently at startup.
+- `leave_policies` reference one `leave_types` row with `ON DELETE RESTRICT`. Policy assignments
+  denormalize `leaveTypeId` for overlap checks and carry the policy, employee, and organization;
+  history is preserved and rows are ended rather than deleted. A partial unique index enforces at
+  most one open-ended assignment per employee and leave type.
+- `leave_balances` is a projection keyed by `(organizationId, employeeId, leaveTypeId, leaveYear)`
+  with `pendingBalance` and `usedBalance` non-negative CHECKs. `remainingBalance` is computed in
+  DTOs rather than stored.
+- `leave_balance_transactions` is append-only through the application, with signed quantities
+  validated by CHECK constraints, a unique `(leaveRequestId, transactionType)` constraint so a
+  request can only have one usage and one reversal entry, a unique `reversalOfTransactionId`,
+  and a partial unique index allowing one opening balance per employee/type/year. Manual entry
+  types require `leaveRequestId IS NULL`; usage and reversal types require it to be present.
+- `leave_requests` stores immutable-ish JSON `calculation` snapshots, explicit workflow status,
+  reviewer identity/timestamps/notes, cancellation request and review history, and employment and
+  leave-year dates as PostgreSQL `date`. Partial unique indexes reject duplicate active ranges
+  (with morning/afternoon half-days keyed distinctly), and CHECK constraints enforce valid
+  half-day shape and date order.
+- `attendance_records.leaveRequestId` links auto-created `ON_LEAVE` rows to their request with
+  `ON DELETE SET NULL`. Approval inserts only when no record exists for the employee/date, and
+  cancellation deletes only untouched `ADMIN`/`ON_LEAVE` rows with zero minutes and no
+  corrections.
 - Timestamps use `timestamptz(3)`; IDs are database-generated UUIDs (`gen_random_uuid()`).
 - The `@prisma/adapter-pg` pool pins every database session to `UTC` so timestamp parameters and
   results are never reinterpreted through a server-local time zone. This is required for UTC storage
@@ -1035,36 +1370,48 @@ Design decisions:
 
 Routes:
 
-| Route                                   | Access                                   | Purpose                                                           |
-| --------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------- |
-| `/login`                                | Public only                              | Sign in, password visibility toggle, generic errors               |
-| `/register`                             | Public only                              | Create account, organization, roles, and owner membership         |
-| `/`                                     | Authenticated                            | Overview with live readiness, active role, and access summary     |
-| `/people`                               | `employees.view`                         | Employee directory with search, filters, sort, and pagination     |
-| `/people/new`                           | `employees.create`                       | Create an employee record                                         |
-| `/people/:employeeId`                   | `employees.view`                         | Employee profile, lifecycle actions, and metadata                 |
-| `/people/:employeeId/edit`              | `employees.update`                       | Edit an active or on-leave employee                               |
-| `/people/departments`                   | `employees.view`                         | Department directory; mutations need `departments.manage`         |
-| `/people/job-titles`                    | `employees.view`                         | Job-title directory; mutations need `job_titles.manage`           |
-| `/attendance`                           | Attendance access                        | Today, self check-in/out, daily table, summary, and open sessions |
-| `/attendance/history`                   | `attendance.self_view` / `self_check_in` | Personal history and correction requests                          |
-| `/attendance/records/:recordId`         | `attendance.view` / `manage`             | Record detail and correction request                              |
-| `/attendance/employees/:employeeId`     | `attendance.view` / `manage`             | Employee history, assignments, admin record creation              |
-| `/attendance/schedules`                 | `attendance.view` / `manage`             | Schedule directory; mutations need `attendance.manage`            |
-| `/attendance/schedules/:scheduleId`     | `attendance.view` / `manage`             | Schedule editor, status, and assignments                          |
-| `/attendance/holidays`                  | `attendance.view` / `manage`             | Holiday calendar; mutations need `attendance.manage`              |
-| `/attendance/corrections`               | `attendance.manage`                      | Correction inbox with status filter and pagination                |
-| `/attendance/corrections/:correctionId` | `attendance.view` / `manage`             | Correction detail and review decision                             |
-| `/attendance/policy`                    | `attendance.manage`                      | Attendance thresholds and self-service policy                     |
-| `/organization`                         | Authenticated                            | Organization overview, access snapshot, and counts                |
-| `/organization/settings`                | Authenticated                            | Organization identity; editable with `organization.update`        |
-| `/organization/members`                 | `members.view`                           | Member directory with search                                      |
-| `/organization/members/:membershipId`   | `members.view`                           | Member detail, effective permissions, role assignment, removal    |
-| `/organization/roles`                   | `roles.view`                             | System and custom role catalog                                    |
-| `/organization/roles/new`               | `roles.manage`                           | Create a custom role with the permission editor                   |
-| `/organization/roles/:roleId`           | `roles.view`                             | Role detail; editable with `roles.manage` and sufficient access   |
-| `/design`                               | Authenticated                            | Living design-system reference                                    |
-| `*`                                     | Authenticated                            | Branded 404                                                       |
+| Route                                   | Access                                          | Purpose                                                           |
+| --------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
+| `/login`                                | Public only                                     | Sign in, password visibility toggle, generic errors               |
+| `/register`                             | Public only                                     | Create account, organization, roles, and owner membership         |
+| `/`                                     | Authenticated                                   | Overview with live readiness, active role, and access summary     |
+| `/people`                               | `employees.view`                                | Employee directory with search, filters, sort, and pagination     |
+| `/people/new`                           | `employees.create`                              | Create an employee record                                         |
+| `/people/:employeeId`                   | `employees.view`                                | Employee profile, lifecycle actions, and metadata                 |
+| `/people/:employeeId/edit`              | `employees.update`                              | Edit an active or on-leave employee                               |
+| `/people/departments`                   | `employees.view`                                | Department directory; mutations need `departments.manage`         |
+| `/people/job-titles`                    | `employees.view`                                | Job-title directory; mutations need `job_titles.manage`           |
+| `/attendance`                           | Attendance access                               | Today, self check-in/out, daily table, summary, and open sessions |
+| `/attendance/history`                   | `attendance.self_view` / `self_check_in`        | Personal history and correction requests                          |
+| `/attendance/records/:recordId`         | `attendance.view` / `manage`                    | Record detail and correction request                              |
+| `/attendance/employees/:employeeId`     | `attendance.view` / `manage`                    | Employee history, assignments, admin record creation              |
+| `/attendance/schedules`                 | `attendance.view` / `manage`                    | Schedule directory; mutations need `attendance.manage`            |
+| `/attendance/schedules/:scheduleId`     | `attendance.view` / `manage`                    | Schedule editor, status, and assignments                          |
+| `/attendance/holidays`                  | `attendance.view` / `manage`                    | Holiday calendar; mutations need `attendance.manage`              |
+| `/attendance/corrections`               | `attendance.manage`                             | Correction inbox with status filter and pagination                |
+| `/attendance/corrections/:correctionId` | `attendance.view` / `manage`                    | Correction detail and review decision                             |
+| `/attendance/policy`                    | `attendance.manage`                             | Attendance thresholds and self-service policy                     |
+| `/leave`                                | Any leave permission                            | Leave overview, balances, requests, and workflow shortcuts        |
+| `/leave/new`                            | `leave.self_request`                            | Self-service request with live day/balance preview                |
+| `/leave/requests`                       | `leave.self_view` / `leave.self_request`        | Own request history with status filters and pagination            |
+| `/leave/requests/:requestId`            | Leave access matching ownership                 | Shared request detail, calculation snapshot, and actions          |
+| `/leave/balances`                       | `leave.self_view` / `leave.self_request`        | Own derived balances and ledger transactions                      |
+| `/leave/inbox`                          | Leave management view/approve/create            | Filterable request inbox with detail links                        |
+| `/leave/team`                           | `leave.balances.view` / `adjust` / manage       | Employee selector, balances, ledger, and manual adjustments       |
+| `/leave/types`                          | `leave.types.manage` / `leave.view` / manage    | Leave type directory with create/edit and activation controls     |
+| `/leave/policies`                       | `leave.policies.manage` / `leave.view` / manage | Leave policy directory                                            |
+| `/leave/policies/:policyId`             | `leave.policies.manage` / `leave.view` / manage | Policy editor and assignment creation                             |
+| `/leave/assignments`                    | `leave.policies.manage` / `leave.view` / manage | Effective-dated assignment directory with end action              |
+| `/leave/reports`                        | `leave.reports.view` / `leave.manage`           | Pending, employee, department, and utilization reports            |
+| `/organization`                         | Authenticated                                   | Organization overview, access snapshot, and counts                |
+| `/organization/settings`                | Authenticated                                   | Organization identity; editable with `organization.update`        |
+| `/organization/members`                 | `members.view`                                  | Member directory with search                                      |
+| `/organization/members/:membershipId`   | `members.view`                                  | Member detail, effective permissions, role assignment, removal    |
+| `/organization/roles`                   | `roles.view`                                    | System and custom role catalog                                    |
+| `/organization/roles/new`               | `roles.manage`                                  | Create a custom role with the permission editor                   |
+| `/organization/roles/:roleId`           | `roles.view`                                    | Role detail; editable with `roles.manage` and sufficient access   |
+| `/design`                               | Authenticated                                   | Living design-system reference                                    |
+| `*`                                     | Authenticated                                   | Branded 404                                                       |
 
 Behavior:
 
@@ -1117,6 +1464,22 @@ Behavior:
 - Attendance loading, empty, error, and retry states are explicit; destructive or state-changing
   attendance actions use confirmation dialogs and accessible toasts; layouts remain responsive
   down to small screens.
+- The Leave area shares a layout and tabs filtered by permission. Self-service screens cover
+  derived balances, the ledger, request history, request detail, cancellation, and a request form
+  with server-backed live day and balance preview. Management screens cover the pending inbox,
+  employee balances and manual ledger adjustments, leave types, policies, effective-dated
+  assignments, and pending/employee/department/utilization reports.
+- Leave requests render the snapshotted working dates, excluded holidays/weekly offs, policy
+  summary, projected balance, and attendance conflicts. Drafts can be saved and submitted later;
+  review, cancellation, and cancellation-decision actions are shown only when the status and
+  permission allow them, and self-approval is rejected by the server.
+- Leave forms validate with the shared contracts, surface field-level API errors and stable
+  conflict codes, and preserve entered values on failure. Date inputs stay date-only and are
+  displayed without browser-local timezone shifts.
+- Leave loading, empty, error, retry, and no-linked-employee states are explicit; state-changing
+  actions use confirmation dialogs and accessible toasts; layouts remain responsive down to small
+  screens. Reports validate date ranges before loading and degrade gracefully when optional
+  employee or leave-type lookups are forbidden.
 - Role assignment disables roles the actor cannot grant and explains why. The permission
   editor disables permissions outside the actor's set and provides per-module select-all.
 - Destructive actions (member removal, role deletion) require confirmation, display server
@@ -1198,6 +1561,27 @@ Coverage includes:
   gates for self and management routes, and self-service ownership checks.
 - Correction request, approval, rejection, unchanged values, pending uniqueness, self-approval
   rejection, transactional rollback, reviewer/timestamp retention, and audit events.
+- Leave calculation across schedules, weekly offs, organization and department holidays, leave-year
+  boundaries, leap days, employment joining/termination dates, half-days, maximum consecutive
+  days, non-working ranges, and organization time zone boundaries.
+- Leave type, policy, and assignment validation: unique codes/names, employment-type
+  applicability, policy effective windows, employment boundaries, assignment overlap, open-ended
+  uniqueness, and safe deactivation while in use.
+- Append-only ledger behavior: opening/grant/adjustment/carry-forward entries, signed quantities,
+  duplicate opening rejection, carry-forward limits, compensating reversals, derived available,
+  pending, and remaining balances, and no duplicate deductions.
+- Leave request lifecycle: drafts, submit-time recalculation, approval, rejection, direct and
+  approval-required cancellation, cancellation rejection, self-approval rejection, invalid status
+  transitions, duplicate/overlap rejection, insufficient balance, and negative-balance policy.
+- Concurrency-safe submission, approval, and adjustment under the organization lock; approval
+  creates ledger usage exactly once.
+- Attendance integration: `ON_LEAVE` rows are created only where absent, check-in/check-out and
+  corrections are preserved, conflicts are reported, and cancellation removes only untouched
+  auto-created rows.
+- Leave permissions and tenant isolation: self-service ownership, linked-employee requirements,
+  cross-tenant identifiers returning `404`, and management permission gates.
+- Transactional leave audit events and rollback of request, balance, cancellation, attendance, and
+  audit writes when validation or database constraints fail.
 - Frontend permission grouping, escalation checks, role-key derivation, navigation filtering,
   and API error mapping.
 - Deterministic clock and timezone-aware integration fixtures; DB-backed suites run serially and
@@ -1334,6 +1718,92 @@ Invoke-RestMethod -Method Post `
   -Uri "http://localhost:4000/api/organizations/current/attendance/corrections/$($correction.data.correction.id)/approve" `
   -ContentType 'application/json' -Body '{"reviewNote":"Smoke test review."}' -WebSession $reviewerSession
 
+# Phase 6: leave type, policy, assignment, opening balance, preview, request, and review
+$leaveType = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/leave/types `
+  -ContentType 'application/json' `
+  -Body '{"name":"Annual leave","code":"ANNUAL","isPaid":true,"allowHalfDay":true,"requiresApproval":true,"applicableEmploymentTypes":["FULL_TIME"]}' `
+  -WebSession $session
+
+$policy = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/leave/policies `
+  -ContentType 'application/json' `
+  -Body (@{
+    leaveTypeId = $leaveType.data.leaveType.id
+    name = 'Standard annual leave'
+    leaveYearStartMonth = 1
+    annualEntitlementDays = 20
+    grantMethod = 'MANUAL'
+    carryForwardAllowed = $true
+    maxCarryForwardDays = 5
+    maxConsecutiveDays = 15
+    allowNegativeBalance = $false
+    requiresCancellationApproval = $true
+    effectiveFrom = '2026-01-01'
+    effectiveTo = $null
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+$leaveAssignment = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/leave/policies/$($policy.data.policy.id)/assignments" `
+  -ContentType 'application/json' `
+  -Body (@{ employeeId = $employee.data.employee.id; effectiveFrom = '2026-05-01'; effectiveTo = $null } | ConvertTo-Json) `
+  -WebSession $session
+
+Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/leave/balances/adjustments `
+  -ContentType 'application/json' `
+  -Body (@{
+    employeeId = $employee.data.employee.id
+    leaveTypeId = $leaveType.data.leaveType.id
+    effectiveDate = '2026-05-01'
+    transactionType = 'OPENING'
+    quantity = 20
+    reason = 'Smoke test opening balance'
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+$leavePreview = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/leave/requests/preview `
+  -ContentType 'application/json' `
+  -Body (@{
+    employeeId = $employee.data.employee.id
+    leaveTypeId = $leaveType.data.leaveType.id
+    startDate = '2026-05-07'
+    endDate = '2026-05-08'
+    isHalfDay = $false
+    halfDayPeriod = $null
+    reason = 'Smoke test leave preview'
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+$leaveRequest = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/leave/requests `
+  -ContentType 'application/json' `
+  -Body (@{
+    employeeId = $employee.data.employee.id
+    leaveTypeId = $leaveType.data.leaveType.id
+    startDate = '2026-05-07'
+    endDate = '2026-05-08'
+    isHalfDay = $false
+    halfDayPeriod = $null
+    reason = 'Smoke test leave request'
+    submitNow = $true
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+$approvedLeave = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/leave/requests/$($leaveRequest.data.request.id)/approve" `
+  -ContentType 'application/json' -Body '{"reviewNote":"Smoke test approval."}' -WebSession $session
+
+Invoke-RestMethod -Uri "http://localhost:4000/api/organizations/current/leave/balances/$($employee.data.employee.id)?leaveYear=2026-2027" -WebSession $session
+Invoke-RestMethod -Uri "http://localhost:4000/api/organizations/current/leave/balances/$($employee.data.employee.id)/transactions?leaveYear=2026-2027" -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/leave/reports/pending' -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/leave/reports/employees?from=2026-05-01&to=2026-05-31' -WebSession $session
+
+$cancellation = Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/leave/requests/$($leaveRequest.data.request.id)/cancel" `
+  -ContentType 'application/json' -Body '{"reason":"Smoke test cancellation."}' -WebSession $session
+
+Invoke-RestMethod -Method Post `
+  -Uri "http://localhost:4000/api/organizations/current/leave/requests/$($leaveRequest.data.request.id)/cancellation/approve" `
+  -ContentType 'application/json' -Body '{"reviewNote":"Smoke test cancellation approval."}' -WebSession $session
+
 # Revoke the session
 Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSession $session
 ```
@@ -1467,27 +1937,81 @@ account provisioned through the local seed path.
     changes, and their audit events. Confirm a failed validation or correction approval leaves no
     partial row or audit entry.
 
-## Phase 5 boundaries
+### Phase 6 leave walkthrough
+
+1. Sign in as an owner or HR Manager and open **Leave**. Confirm the overview shows self-service
+   balances and request shortcuts for a linked employee, management counts, and links into the
+   inbox, team balances, configuration, and reports according to permission.
+2. Open **Leave → Types**, create `Annual leave` / `ANNUAL` with approval and half-days enabled,
+   then edit it. Attempt a duplicate code and confirm the field-level conflict. Deactivate a type
+   with no assignments and confirm history remains visible.
+3. Open **Leave → Policies**, create a policy for the type with a leave-year start month,
+   entitlement, consecutive-day limit, negative-balance setting, cancellation-approval setting,
+   and effective dates. Confirm the policy detail screen shows its rules and assignments.
+4. Open **Leave → Assignments** or the policy detail and assign the policy to an employee effective
+   from their joining date. Attempt an overlapping assignment, an assignment before joining, and
+   an assignment outside the policy window; confirm each conflict is explained. End an assignment
+   with an inclusive end date.
+5. Open **Leave → Team**, select the employee, and post an opening balance. Confirm the balance
+   card shows available, pending, and remaining days and the ledger shows the opening entry.
+   Attempt a second opening entry for the same type/year and confirm `LEAVE_OPENING_BALANCE_EXISTS`.
+   Add a signed adjustment and confirm a negative available balance is blocked unless the policy
+   permits it.
+6. Open **Leave → Request leave** as a linked employee. Choose the type and dates, and confirm the
+   live preview excludes holidays and weekly offs, reports half-day and leave-year errors, and
+   shows the projected balance. Save a draft, reopen it from **My requests**, and submit it.
+7. Confirm **My requests** filters by status and paginates, and the request detail shows the
+   calculation snapshot, working dates, policy summary, and status history. Attempt an overlapping
+   or duplicate request and confirm the conflict.
+8. Sign in as a manager who is not the requesting employee and open **Leave → Inbox**. Approve the
+   pending request with a review note. Confirm the status becomes approved, the balance usage entry
+   appears once, and `ON_LEAVE` attendance rows exist only for working dates without existing
+   records. Attempt self-approval with an account linked to the employee and confirm
+   `LEAVE_SELF_APPROVAL`.
+9. Open **Attendance** for the approved dates and confirm existing check-in/check-out or corrected
+   records are unchanged and surfaced as conflicts. Reject a second request and confirm no ledger
+   usage is written.
+10. Cancel a pending request and confirm it becomes cancelled directly. Approve a request whose
+    policy requires cancellation approval, then request cancellation; confirm it stays approved
+    with a pending cancellation until a different reviewer approves it. Confirm approval writes a
+    compensating `LEAVE_REVERSAL` entry and removes only untouched auto-created `ON_LEAVE` rows;
+    reject another cancellation and confirm the leave remains approved.
+11. Open **Leave → Reports** and check pending, employee, department, and utilization views with
+    valid date ranges and optional filters. Confirm invalid ranges are rejected before loading and
+    a forbidden leave-type lookup does not block the report.
+12. Sign in as an employee with only self permissions. Confirm management tabs are hidden, own
+    balances/requests/detail/cancellation work, another employee identifier returns `403`, and
+    direct management API calls return `403`. In a second organization, open leave type, policy,
+    assignment, balance, and request identifiers from the first organization by URL and confirm
+    `404` with no leaked data.
+13. Confirm leave types, policies, assignments, ledger entries, requests, cancellations, attendance
+    links, and their audit events exist in the database after each action, and that a failed
+    validation or approval leaves no partial ledger, request, attendance, or audit row.
+
+## Phase 6 boundaries
 
 Out of scope by design:
 
-- Leave, payroll, compensation, benefits, documents, performance, and recruitment. Attendance
-  minutes are stored but never posted to payroll.
+- Payroll, compensation, benefits, documents, performance, and recruitment. Attendance minutes and
+  leave days are stored but never posted to payroll.
+- Automatic leave accrual, scheduled accrual jobs, and automatic carry-forward execution. Opening
+  balances, grants, adjustments, and carry-forwards are explicit manual ledger entries.
+- Leave encashment, leave liability valuation, comp-off, overtime conversion, and payroll-facing
+  balance exports.
+- Email, SMS, push, and calendar notifications for requests, decisions, or cancellations.
+- External calendar synchronization, public-holiday APIs, and automatic holiday import.
 - Biometrics, device integrations, GPS/geofencing, facial recognition, QR/NFC check-in, and
   mobile-native apps.
-- External calendar synchronization, public-holiday APIs, and automatic holiday import.
 - Overnight schedules; end time must be later than start time on the same local day.
 - Automatic absence generation, scheduled jobs, and a bulk attendance import endpoint. The
   `IMPORT` source exists in the contract and schema for a future importer.
-- Overtime, shift differentials, comp-off, leave balance integration, and multi-shift rotation
-  automation.
+- Multiple simultaneous roles per membership. Memberships carry one role.
 - Self-service access to the management record detail route; self users use history and
-  correction requests.
+  correction requests. Leave self-service uses the shared request detail with ownership checks.
 - Audit-log read/export APIs and retention automation.
 - Self-hosted employee invitations, email verification, and email delivery.
 - Employee deletion. Employees are soft-terminated and restored; structural records, schedules,
-  and holidays are deactivated or retained rather than deleted.
-- Multiple simultaneous roles per membership. Memberships carry one role.
+  holidays, leave types, and leave policies are deactivated or retained rather than deleted.
 - Password reset, MFA, SSO, and active-session/device management UI.
 - Shared rate-limit storage for multi-instance deployments.
 - Cross-site API deployment without an additional CSRF mechanism.

@@ -36,6 +36,17 @@ describe('permission catalog', () => {
         'attendance.self_view',
         'leave.view',
         'leave.manage',
+        'leave.types.manage',
+        'leave.policies.manage',
+        'leave.balances.view',
+        'leave.balances.adjust',
+        'leave.requests.view',
+        'leave.requests.create',
+        'leave.requests.approve',
+        'leave.requests.cancel',
+        'leave.reports.view',
+        'leave.self_view',
+        'leave.self_request',
         'payroll.view',
         'payroll.manage',
         'reports.view',
@@ -54,12 +65,19 @@ describe('permission catalog', () => {
     expect(byKey.owner?.permissions).toEqual(PERMISSION_KEYS);
     expect(byKey.admin?.permissions).not.toContain('payroll.manage');
     expect(byKey.admin?.permissions).not.toContain('employees.create');
+    expect(byKey.admin?.permissions).toEqual(
+      expect.arrayContaining(['leave.self_view', 'leave.self_request']),
+    );
+    expect(byKey.admin?.permissions).not.toContain('leave.requests.approve');
     expect(byKey.hr_manager?.permissions).toContain('employees.create');
+    expect(byKey.hr_manager?.permissions).toContain('leave.requests.approve');
     expect(byKey.hr_manager?.permissions).not.toContain('payroll.view');
     expect(byKey.employee?.permissions).toEqual([
       'organization.view',
       'attendance.self_check_in',
       'attendance.self_view',
+      'leave.self_view',
+      'leave.self_request',
     ]);
   });
 

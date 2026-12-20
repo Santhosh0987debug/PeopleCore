@@ -35,6 +35,26 @@ export const primaryNavigation: NavigationItem[] = [
       'attendance.self_check_in',
     ],
   },
+  {
+    label: 'Leave',
+    to: '/leave',
+    icon: 'leave',
+    permissions: [
+      'leave.view',
+      'leave.manage',
+      'leave.types.manage',
+      'leave.policies.manage',
+      'leave.balances.view',
+      'leave.balances.adjust',
+      'leave.requests.view',
+      'leave.requests.create',
+      'leave.requests.approve',
+      'leave.requests.cancel',
+      'leave.reports.view',
+      'leave.self_view',
+      'leave.self_request',
+    ],
+  },
 ];
 
 export const systemNavigation: NavigationItem[] = [

@@ -6,6 +6,7 @@ export type IconName =
   | 'organization'
   | 'calendar'
   | 'clock'
+  | 'leave'
   | 'palette'
   | 'menu'
   | 'close'
@@ -61,6 +62,14 @@ const iconPaths: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  leave: (
+    <>
+      <path d="M12 21v-8.5" />
+      <path d="M12 12.5c0-4.8 3.2-7.8 8.5-8.3.3 5.4-2.7 8.5-8.5 8.3Z" />
+      <path d="M12 15.5c0-3.6-2.1-6.1-6.2-6.6-.2 4 2 6.2 6.2 6.6Z" />
+      <path d="M8.5 21h7" />
     </>
   ),
   palette: (

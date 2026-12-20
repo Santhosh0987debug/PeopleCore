@@ -18,6 +18,7 @@ import {
 import { createOrganizationService } from '../rbac/organization-service.js';
 import type { SessionService } from '../auth/types.js';
 import { createAttendanceRouter } from './attendance.js';
+import { createLeaveRouter } from './leave.js';
 import { createStaffingRouter } from './staffing.js';
 
 export interface OrganizationRouterOptions {
@@ -60,6 +61,7 @@ export function createOrganizationRouter({
 
   router.use(requireAuth);
   router.use('/current', requireOrganization);
+  router.use('/current/leave', createLeaveRouter({ client, now }));
   router.use('/current', createStaffingRouter({ client }));
   router.use('/current/attendance', createAttendanceRouter({ client, now }));
 
