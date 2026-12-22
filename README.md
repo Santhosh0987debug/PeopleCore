@@ -2,21 +2,25 @@
 
 A production-oriented, multi-tenant HRMS platform built as an npm-workspaces monorepo.
 
-**Status: Phase 6 — Leave Management & Leave Workflows.** Phase 1 established the application
-shell, contracts, data model, tooling, and design language. Phase 2 added secure accounts,
-organization onboarding, database-backed sessions, and authenticated routes. Phase 3 added a
-system permission catalog, organization-scoped roles, member and role administration, tenant
-switching, and an append-only audit log. Phase 4 added employee records, the employee directory
-and profiles, department and job-title management, reporting lines, and the soft
-termination/restore lifecycle. Phase 5 added organization-local attendance, self-service
-check-in/check-out, effective-dated work schedules, schedule assignments, holidays, a configurable
-attendance policy, a centralized rules engine, and an audited correction workflow. Phase 6 adds
-leave types, leave policies, effective-dated policy assignments, an append-only leave ledger and
-derived balances, leave requests with calculations and approval workflows, cancellation approval
-and reversal, attendance integration, self-service and management screens, and leave reports.
-Payroll, invitations, documents, performance, recruitment, biometrics, geofencing, external
-calendar and messaging integrations, and automatic accrual schedulers remain intentionally out of
-scope.
+**Status: Phase 7 — Payroll Management.** Phase 1 established the application shell, contracts,
+data model, tooling, and design language. Phase 2 added secure accounts, organization onboarding,
+database-backed sessions, and authenticated routes. Phase 3 added a system permission catalog,
+organization-scoped roles, member and role administration, tenant switching, and an append-only
+audit log. Phase 4 added employee records, the employee directory and profiles, department and
+job-title management, reporting lines, and the soft termination/restore lifecycle. Phase 5 added
+organization-local attendance, self-service check-in/check-out, effective-dated work schedules,
+schedule assignments, holidays, a configurable attendance policy, a centralized rules engine, and
+an audited correction workflow. Phase 6 added leave types, leave policies, effective-dated policy
+assignments, an append-only leave ledger and derived balances, leave requests with calculations
+and approval workflows, cancellation approval and reversal, attendance integration, self-service
+and management screens, and leave reports. Phase 7 adds configurable payroll policy, salary
+structures, effective-dated employee compensation revisions, payroll periods and runs with a
+centralized decimal-safe calculation engine, immutable finalized payroll snapshots, review and
+approval workflows with payment tracking and audited adjustments/reversals, employee and
+administrative payslips with print/PDF export, and payroll reports. Invitations, documents,
+performance, recruitment, biometrics, geofencing, external calendar and messaging integrations,
+automatic accrual/payroll schedulers, bank/payment gateway integration, and statutory tax filing
+remain intentionally out of scope.
 
 ---
 
@@ -35,9 +39,10 @@ scope.
   credential or session data in API responses or request logs.
 - A Prisma 7 schema and committed PostgreSQL migrations for organizations, users, credentials,
   memberships, roles, permissions, role grants, sessions, departments, job titles, employees,
-  employee numbering, attendance, leave, and audit events.
-- System-defined permission catalog covering organization, member, role, employee, department,
-  job-title, attendance, leave, payroll, and reporting modules.
+  employee numbering, attendance, leave, payroll, and audit events.
+- System-defined permission catalog covering 41 permissions across organization, member, role,
+  employee, department, job-title, attendance, leave, payroll, compensation, and reporting
+  modules.
 - Organization-scoped roles with an immutable system baseline (Owner, Admin, HR Manager,
   Employee) plus editable custom roles.
 - Tenant-scoped organization settings, member directory and detail, role assignment, member
@@ -83,6 +88,35 @@ scope.
   check-in/check-out data or corrections, and flags existing records as conflicts.
 - Leave self-service (balances, requests, live preview, history, cancellation) and management
   screens (overview, inbox, requests, employee balances, types, policies, assignments, reports).
+- An organization payroll policy controlling currency, precision, rounding mode, frequency, pay
+  basis, fixed-month days, and absence/late/unpaid-leave deduction switches. No statutory rates,
+  slabs, or tax rules are hardcoded.
+- Salary structures with ordered earning and deduction components (`FIXED` or `PERCENTAGE`
+  against basic or gross earnings), employment-type applicability, proration flags, effective
+  dates, activation/deactivation, and usage protection once assigned to compensation.
+- Employee compensation assignments with monthly salary, effective dates, automatic revision
+  numbering and prior-revision closing, overlap and employment-boundary protection, active
+  employee selection, and restricted read access.
+- Payroll periods and runs with duplicate/overlap prevention, employee exclusion/inclusion with
+  reasons, calculation preview validation, concurrency-safe processing/recalculation, immutable
+  approval snapshots, payment-status tracking, cancellation safeguards, and granular review.
+- A centralized deterministic calculation engine using BigInt decimal arithmetic, segment-based
+  proration for joiners/leavers and mid-period revisions, attendance and approved-leave
+  integration, unpaid-leave/half-day/absence deduction de-duplication per date, configurable late
+  occurrence blocks, policy rounding, warnings, and historical snapshots.
+- Explicit audited payroll adjustments and reversals against finalized runs, with deduction
+  guards that keep adjusted net pay non-negative.
+- Administrative and self-service payslips with an immutable snapshot per finalized employee,
+  print-friendly HTML and downloadable PDF output, and permission-checked payroll reports
+  (summary, employee, department, component, payment status, and period comparison) with filters
+  and pagination.
+- Payroll-specific permissions (`payroll.view`, `payroll.manage`, `payroll.process`,
+  `payroll.review`, `payroll.approve`, `payroll.pay`, `payroll.reports.view`,
+  `payroll.self_view`, `salary_structures.manage`, `employee_compensation.view`,
+  `employee_compensation.manage`). Owner receives them all; Admin and HR Manager receive none by
+  default; Employee receives `payroll.self_view`.
+- Payroll web workspace covering policy, salary structures, compensations, runs and run detail,
+  payslips, self payslips, and reports with loading/empty/error states and confirmation dialogs.
 - Department and job-title directories with create, update, activate, and deactivate operations.
   Deactivation is blocked while non-terminated employees reference the record; history is
   preserved rather than deleted.
@@ -96,11 +130,14 @@ scope.
   an organization without an owner.
 - An append-only audit trail for settings changes, member role changes, member removals, role
   create/update/delete operations, all Phase 4 employee, department, and job-title actions, all
-  Phase 5 attendance, correction, schedule, assignment, holiday, and policy actions, and all
-  Phase 6 leave type, policy, assignment, balance, request, cancellation, and decision actions.
+  Phase 5 attendance, correction, schedule, assignment, holiday, and policy actions, all Phase 6
+  leave type, policy, assignment, balance, request, cancellation, and decision actions, and all
+  Phase 7 payroll policy, salary structure, compensation, period, run, exclusion, review,
+  approval, rejection, cancellation, payment, adjustment, and reversal actions.
 - Shared TypeScript types and Zod contracts for auth inputs, organization management payloads,
   people-domain inputs and responses, attendance inputs/queries/projections, leave inputs, queries,
-  calculations, reports and projections, permission keys, and safe response projections.
+  calculations, reports and projections, payroll inputs, calculations, snapshots, payslips,
+  reports, permission keys, and safe response projections.
 - ESLint, Prettier, Vitest, Supertest, Docker Compose, and CI.
 
 ## Architecture
@@ -121,21 +158,22 @@ PeopleCore/
 │   │   │   ├── leave/          # Leave types, policies, balances, requests, reports
 │   │   │   ├── lib/            # Logger, timeout, Prisma error helpers
 │   │   │   ├── middleware/     # Request ID, auth, tenant, rate limit, errors, 404
+│   │   │   ├── payroll/        # Payroll policy, structures, pay, calculation, payslips, reports
 │   │   │   ├── people/         # Employee, department, and job-title services
 │   │   │   ├── rbac/           # Seed, authorization, organization service, audit
-│   │   │   ├── routes/         # Health, auth, organization, people, attendance, leave routes
+│   │   │   ├── routes/         # Health, auth, organization, people, attendance, leave, payroll
 │   │   │   ├── app.ts          # Express application factory
 │   │   │   └── index.ts        # Bootstrap + graceful shutdown
-│   │   └── test/               # Health, auth, environment, organization, people, attendance, leave tests
+│   │   └── test/               # Health, auth, env, organization, people, attendance, leave, payroll tests
 │   └── web/                    # React application
 │       ├── public/
 │       └── src/
 │           ├── auth/           # Provider, hooks, guards
-│           ├── components/     # Shell, forms, people/attendance/leave UI, primitives
+│           ├── components/     # Shell, forms, people/attendance/leave/payroll UI, primitives
 │           ├── content/        # Planned-page content
 │           ├── hooks/          # System status polling
-│           ├── lib/            # API clients, errors, permissions, navigation, attendance/leave helpers
-│           └── pages/          # Auth, overview, organization, people, attendance, leave, design, 404
+│           ├── lib/            # API clients, errors, permissions, navigation, domain helpers
+│           └── pages/          # Auth, overview, organization, people, attendance, leave, payroll
 ├── packages/
 │   └── shared/                 # Contracts, domain types, Zod utilities
 ├── .github/workflows/ci.yml
@@ -305,7 +343,7 @@ through `RolePermission` rows.
 | Job titles   | `job_titles.manage`                                                                                                                                                                                                                                                                           |
 | Attendance   | `attendance.view`, `attendance.manage`, `attendance.self_check_in`, `attendance.self_view`                                                                                                                                                                                                    |
 | Leave        | `leave.view`, `leave.manage`, `leave.types.manage`, `leave.policies.manage`, `leave.balances.view`, `leave.balances.adjust`, `leave.requests.view`, `leave.requests.create`, `leave.requests.approve`, `leave.requests.cancel`, `leave.reports.view`, `leave.self_view`, `leave.self_request` |
-| Payroll      | `payroll.view`, `payroll.manage`                                                                                                                                                                                                                                                              |
+| Payroll      | `payroll.view`, `payroll.manage`, `payroll.process`, `payroll.review`, `payroll.approve`, `payroll.pay`, `payroll.reports.view`, `payroll.self_view`, `salary_structures.manage`, `employee_compensation.view`, `employee_compensation.manage`                                                |
 | Reports      | `reports.view`                                                                                                                                                                                                                                                                                |
 
 ### Default roles
@@ -315,10 +353,19 @@ seeding repairs any organization missing part of the baseline without duplicatin
 
 | Role       | Key          | Default permissions                                                                                                                                                                                                                                                                  |
 | ---------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Owner      | `owner`      | Full catalog                                                                                                                                                                                                                                                                         |
+| Owner      | `owner`      | Full catalog (all 41 permissions, including payroll)                                                                                                                                                                                                                                 |
 | Admin      | `admin`      | `organization.view`, `organization.update`, `members.view`, `members.manage`, `roles.view`, `roles.manage`, `employees.view`, `departments.manage`, `job_titles.manage`, `attendance.self_check_in`, `attendance.self_view`, `leave.self_view`, `leave.self_request`, `reports.view` |
-| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, all attendance permissions, all leave permissions, and `reports.view`. Payroll is excluded.                                                                                |
-| Employee   | `employee`   | `organization.view`, `attendance.self_check_in`, `attendance.self_view`, `leave.self_view`, `leave.self_request`                                                                                                                                                                     |
+| HR Manager | `hr_manager` | `organization.view`, `members.view`, all employee permissions, `departments.manage`, `job_titles.manage`, all attendance permissions, all leave permissions, and `reports.view`. No payroll permissions.                                                                             |
+| Employee   | `employee`   | `organization.view`, `attendance.self_check_in`, `attendance.self_view`, `leave.self_view`, `leave.self_request`, `payroll.self_view`                                                                                                                                                |
+
+Payroll access is never implied by HR or Admin membership: Owner receives all payroll permissions
+through the baseline, while Admin and HR Manager have no payroll permission by default and
+Employee only has own-payslip self-service (`payroll.self_view`). Additional payroll capabilities
+require a custom role (created and assigned by an actor holding those permissions). Payroll
+configuration and administration routes are permission-checked individually (`payroll.manage`,
+`salary_structures.manage`, `employee_compensation.manage`, `payroll.process`, `payroll.review`,
+`payroll.approve`, `payroll.pay`, `payroll.reports.view`, `payroll.self_view`); a role with only
+`payroll.reports.view` can read reports and the policy but cannot list runs, periods, or payslips.
 
 Custom roles are created inside one organization, may use any non-system key, and can be
 renamed, re-permissioned, or deleted when no membership references them. System roles cannot be
@@ -520,6 +567,142 @@ EMPLOYEE_TERMINATED`.
   metadata carries identifiers, dates, day quantities, statuses, and field names only—never
   secrets, session tokens, or credential material.
 
+### Payroll management rules
+
+- **Policy.** Each organization has one `PayrollPolicy` row, created lazily with defaults: `INR`,
+  precision `2`, rounding `HALF_UP`, frequency `MONTHLY`, pay basis `CALENDAR_DAYS`,
+  fixed-month days `30`, absence deductions on, late deductions off (grace `10` minutes), and
+  unpaid-leave deductions on. `PATCH /payroll/policy` requires at least one field and validates
+  ranges (currency is a three-letter code; precision 0–4; fixed-month days 1–31; grace 0–600;
+  late threshold 1–31). Policy changes affect future calculations and never rewrite finalized
+  payroll. `lateOccurrencesPerDay` is the number of qualifying late occurrences that make up one
+  half-day pay deduction block (the field name is legacy; see the late rule below).
+- **Salary structures.** Structures are tenant-scoped with unique `name` and `code`, inclusive
+  effective dates, an active flag, and ordered components. Components are `EARNING` or
+  `DEDUCTION`, calculated as `FIXED` amounts or `PERCENTAGE` rates; exactly one active basic
+  earning component must be `FIXED`, percentage earnings may only use the `BASIC` base, and
+  percentage deductions may use `BASIC` or `GROSS_EARNINGS`. Each component carries
+  applicability to employment types, a sequence, an active flag, and a proration flag. Component
+  edits replace the component set and are blocked once any compensation references the structure
+  (`409 SALARY_STRUCTURE_IN_USE`); descriptive metadata may still be edited. Deactivation is
+  blocked while active compensation assignments reference the structure. Historical rows are
+  preserved and never cascade-deleted.
+- **Employee compensation.** Compensation records connect an employee to a salary structure with a
+  positive `monthlySalary` (up to 4 decimals) and effective dates. Creation requires an active,
+  non-terminated employee, dates inside the employment window, and an active structure effective
+  across the assignment range. A new revision automatically closes the previous open revision to
+  the day before the new `effectiveFrom`, increments `revisionNumber`, and rejects overlaps or
+  back-dated insertions (`409 EMPLOYEE_COMPENSATION_OVERLAP`). Ending an assignment once is
+  explicit and validated against its start and any later revision. Terminated employees are
+  excluded from assignment options. Compensation endpoints require
+  `employee_compensation.view`/`manage` or `payroll.manage`; audit events record identifiers and
+  dates only, never salary amounts.
+- **Periods and runs.** Periods carry a unique name, inclusive `startDate`/`endDate`, `payDate`
+  on or after the start date, and a frequency defaulting to the policy. Exact duplicate dates reject
+  with `PAYROLL_PERIOD_DUPLICATE`, overlapping ranges with `PAYROLL_PERIOD_OVERLAP`, and duplicate
+  names with `PAYROLL_PERIOD_DUPLICATE`. A period may have at most one non-cancelled run; a new run
+  is allowed only after cancellation and receives the next `runNumber`. Runs snapshot the policy's
+  currency, precision, rounding mode, frequency, and pay basis at creation. Organization-scoped
+  transaction advisory locks and partial unique indexes serialize concurrent period/run creation,
+  processing, approval, adjustments, and payment updates.
+- **Run lifecycle.** `DRAFT` → (`process` or `recalculate`) → `PROCESSING` → `review` → `REVIEWED`
+  → `approve` → `APPROVED` → all payments `PAID` → `PAID`. `recalculate` is an alias for
+  re-running `process` on a `DRAFT`/`PROCESSING` run and increments `calculationVersion`.
+  Rejecting a `PROCESSING` or `REVIEWED` run with a mandatory reason returns it to `DRAFT`,
+  stores the rejection reason/reviewer, and clears calculated employees and totals. Cancelling a
+  `DRAFT`, `PROCESSING`, or `REVIEWED` run with a mandatory reason sets `CANCELLED` and records
+  the canceller/reason; approved or paid runs cannot be cancelled (`409 PAYROLL_RUN_INVALID_STATE`).
+  Exclusions (with a reason) and removals are editable only before processing.
+- **Preview and processing validation.** Preview calculates every non-excluded employee from
+  current compensation, structure, attendance, and approved leave, returning per-employee
+  calculations plus blocking `errors` and non-blocking `warnings`. Processing fails with a stable
+  conflict if the preview has blocking errors (for example missing coverage, invalid structure,
+  inactive structure, overlap, or non-effective structure). Employees with no compensation may be
+  explicitly excluded from the run.
+- **Review, approval, and self-approval.** `review` requires `payroll.review` and only accepts a
+  `PROCESSING` run; `approve` requires `payroll.approve` and only accepts a `REVIEWED` run that
+  has calculated employees. Non-owner actors cannot approve a run they reviewed or a run containing
+  their linked employee (`409 PAYROLL_SELF_APPROVAL`); the Owner role is exempt from this guard.
+  Approval creates immutable payslips and snapshots in the same transaction.
+- **Payments and adjustments.** Payment updates require `payroll.pay` and apply only to `APPROVED`
+  runs. `PAID` requires a payment date and reference; `FAILED` requires a date or notes; duplicate
+  employee entries in one request and unknown employees return `409 PAYROLL_PAYMENT_INVALID`;
+  a `PAID` entry cannot revert to another status. When every employee is `PAID` the run becomes
+  `PAID` and no further payment updates are allowed. No banking or payment gateway is integrated;
+  payment metadata is manual tracking only. `payroll.manage` actors may add positive `EARNING` or
+  `DEDUCTION` adjustments to employees on `APPROVED`/`PAID` runs (`adjustedNetPay = netPay +
+adjustmentsNet`); deduction adjustments and reversal offsets cannot take adjusted net below
+  zero. Reversing an adjustment creates an opposing `ACTIVE` entry and marks the original
+  `REVERSED`; a reversal cannot itself be reversed and an already-reversed adjustment cannot be
+  reversed again. Adjustments never alter the stored calculation snapshot; payslips show original
+  gross/deductions/net alongside the adjustment total and adjusted net.
+- **Calculation engine.** All money is computed with BigInt values scaled by `10^8`; no binary
+  floating-point arithmetic is used for intermediate money math. Configured fixed/percentage
+  components are evaluated in sequence per applicable segment. Percentages are computed against
+  exact basic salary or exact segment gross earnings, then each component line is summed across
+  segments and rounded once to the policy currency precision using the configured rounding mode
+  (`HALF_UP`, `HALF_EVEN`, `FLOOR`, `CEIL`). Totals are derived from rounded component lines.
+  Gross minus total deductions yields net, floored at zero with a warning if deductions exceed
+  gross.
+- **Proration.** The employed window is the intersection of the period and the employee's
+  joining/employment-end dates. Under `CALENDAR_DAYS` the denominator is the number of calendar
+  days in the period; under `FIXED_30_DAYS` it is `fixedMonthDays` (a full-period employee uses the
+  full `fixedMonthDays` denominator while partial periods are capped at the fixed days). Each
+  compensation segment's base units are prorated by its days in the employed window. A joiner or
+  leaver receives only the employed portion; a mid-period revision splits the period into
+  effective-dated segments, each with its own salary and structure. Compensation must cover every
+  employed date without gaps or overlaps.
+- **Attendance, leave, and deduction de-duplication.** Approved leave working dates within the
+  employed window are marked as leave dates; unpaid leave deducts one day (or half a day for a
+  half-day request) when unpaid-leave deduction is enabled. Attendance `ABSENT` deducts one day
+  and `HALF_DAY` deducts half a day when absence deductions are enabled. Deductions are keyed per
+  date and the largest single deduction wins, so a date is never deducted twice across unpaid
+  leave, absence, and half-day attendance. Paid leave is recognized for attendance context but
+  carries no pay deduction. `ON_LEAVE` attendance rows themselves do not deduct pay; unpaid leave
+  is the source of the deduction.
+- **Late attendance policy.** When enabled, a `LATE` record qualifies when `lateMinutes >
+lateGraceMinutes` and the date is not a leave date or an already-deducted date. Qualifying
+  occurrences are counted once per attendance date; every full threshold of
+  `lateOccurrencesPerDay` qualifying occurrences produces one half-day deduction block
+  (`floor(count / threshold) × half day`), allocated across compensation segments in proportion
+  to their base units. Unused remainder occurrences produce a warning instead of a deduction.
+- **Proration of fixed deductions and earnings.** Basic salary, percentage components, and any
+  fixed component flagged `prorationEligible` scale with the payable ratio of the segment; fixed
+  components not flagged remain full amounts. Percentage lines are marked prorated and computed
+  from the prorated base. Per-date unpaid units reduce the payable segment amount before
+  components are computed; late blocks are spread across segments and capped so payable units
+  never go negative.
+- **Historical integrity and snapshots.** Processing stores each employee's calculation snapshot
+  (inputs, segments, attendance/leave summary, policy values, component lines, totals, warnings)
+  and approval freezes a payslip snapshot with the calculation, employee reference, period
+  summary, and run number. Later salary revisions, structure edits, policy changes, attendance
+  changes, or leave approvals never modify an approved/paid run or issued payslip. Corrections to
+  finalized payroll require explicit adjustment/reversal entries with audit trail.
+- **Payslips and privacy.** Payslips are issued on approval with numbers
+  `PS-<periodStart YYYYMMDD>-R<runNumber>-<employeeNumber>` and retain snapshot employee/period
+  details plus live payment status and adjustments. Admin payslip routes require a payroll
+  view/manage/process/review/approve/pay permission; `/payroll/me/payslips*` requires
+  `payroll.self_view` and resolves the caller's linked employee. Self-service attempts to read
+  another employee's payslip or filter by another employee return
+  `403 PAYSLIP_SELF_ACCESS_DENIED`; an unlinked caller receives `403 PAYSLIP_SELF_NOT_LINKED`;
+  cross-tenant identifiers return `404 PAYSLIP_NOT_FOUND`. Both PDF (`application/pdf` attachment)
+  and print-friendly HTML endpoints render only authorized payslip data.
+- **Reports.** Report endpoints require `payroll.reports.view` or `payroll.manage` and include
+  only `APPROVED` and `PAID` runs. They support `periodId`, inclusive `from`/`to` filters
+  (`from <= to`), and up to 50 explicit `runIds`. Summary, employee, department, component,
+  payment-status, and period-comparison views return deterministic sorted rows and BigInt-scaled
+  totals; payment views always list `PENDING`, `FAILED`, and `PAID` buckets and include
+  adjustments in `adjustedNetPay` while gross/deduction/net report figures reflect the stored
+  calculation snapshot. Comparison deltas are computed between consecutive included runs.
+- **Statutory caveat.** Payroll is a configurable calculation and workflow engine, not a
+  statutory compliance product. The built-in component examples (basic salary, HRA, special or
+  conveyance allowance, provident fund, professional tax, income tax/TDS, other earnings or
+  deductions) are user-defined earnings and deduction labels only. No statutory rates,
+  contribution ceilings, wage ceilings, tax slabs, exemptions, rebates, surcharges, rounding
+  rules, filing formats, challans, or jurisdiction-specific validation are implemented or
+  implied. Organizations are responsible for configuring components and verifying all payroll,
+  tax, and labour-law compliance with qualified advisors.
+
 ### Audit log
 
 `AuditLog` is append-only through the application. It records the actor user, organization,
@@ -573,6 +756,29 @@ session tokens, or password material are stored. Recorded actions:
 - `LEAVE_CANCELLATION_REQUESTED`
 - `LEAVE_CANCELLATION_APPROVED`
 - `LEAVE_CANCELLATION_REJECTED`
+- `PAYROLL_POLICY_UPDATED`
+- `SALARY_STRUCTURE_CREATED`
+- `SALARY_STRUCTURE_UPDATED`
+- `SALARY_STRUCTURE_STATUS_CHANGED`
+- `EMPLOYEE_COMPENSATION_ASSIGNED`
+- `EMPLOYEE_COMPENSATION_ENDED`
+- `PAYROLL_PERIOD_CREATED`
+- `PAYROLL_RUN_CREATED`
+- `PAYROLL_RUN_PROCESSED`
+- `PAYROLL_RUN_RECALCULATED`
+- `PAYROLL_RUN_REVIEWED`
+- `PAYROLL_RUN_REJECTED`
+- `PAYROLL_RUN_APPROVED`
+- `PAYROLL_RUN_CANCELLED`
+- `PAYROLL_EMPLOYEE_EXCLUDED`
+- `PAYROLL_EMPLOYEE_INCLUDED`
+- `PAYROLL_PAYMENT_UPDATED`
+- `PAYROLL_ADJUSTMENT_CREATED`
+- `PAYROLL_ADJUSTMENT_REVERSED`
+
+Payroll audit metadata contains only identifiers, dates, counts, statuses, reasons/notes where
+applicable, and change field names—never salaries, component amounts, deductions, net pay,
+payment references, or other compensation values.
 
 There is intentionally no audit read endpoint in this phase; records are queryable directly in
 the database for operations and future reporting.
@@ -1122,110 +1328,309 @@ Common Phase 6 failures:
 - `409 LEAVE_SELF_NOT_LINKED`, `403 LEAVE_SELF_ACCESS_DENIED` — self-service access.
 - `422 VALIDATION_ERROR` — invalid date, enum, quantity, filter, pagination, or malformed UUID.
 
+### Payroll management
+
+All payroll routes are mounted under `/api/organizations/current/payroll` and are tenant-scoped
+from the authenticated session. Cross-tenant structure, compensation, period, run, employee,
+payslip, adjustment, or validation identifiers return `404 NOT_FOUND`. Every mutation runs in a
+transaction (using an organization-scoped advisory lock where concurrent writes matter) and
+writes its audit event in the same transaction. Payslip PDF and print endpoints return raw
+`application/pdf` or `text/html` responses rather than the JSON envelope.
+
+| Method   | Path                                             | Permission                                                                                                      | Purpose                                                     |
+| -------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `GET`    | `/policy`                                        | `payroll.view` / `payroll.manage` / `payroll.process` / `payroll.reports.view` / structure or compensation view | Read organization payroll policy                            |
+| `PATCH`  | `/policy`                                        | `payroll.manage`                                                                                                | Update currency, rounding, frequency, pay basis, deductions |
+| `GET`    | `/salary-structures`                             | `salary_structures.manage` / `payroll.view` / `payroll.manage` / compensation view permissions                  | List salary structures with components                      |
+| `POST`   | `/salary-structures`                             | `salary_structures.manage`                                                                                      | Create a salary structure                                   |
+| `GET`    | `/salary-structures/:structureId`                | same as `GET /salary-structures`                                                                                | Structure detail and components                             |
+| `PATCH`  | `/salary-structures/:structureId`                | `salary_structures.manage`                                                                                      | Update metadata or replace components before use            |
+| `PATCH`  | `/salary-structures/:structureId/status`         | `salary_structures.manage`                                                                                      | Activate or deactivate a structure                          |
+| `GET`    | `/employee-compensations`                        | `employee_compensation.view` / `employee_compensation.manage` / `payroll.manage`                                | List compensation revisions and filters                     |
+| `POST`   | `/employee-compensations`                        | `employee_compensation.manage`                                                                                  | Assign or revise employee compensation                      |
+| `GET`    | `/employee-compensations/options`                | same as `GET /employee-compensations`                                                                           | Active employee selector (terminated excluded)              |
+| `GET`    | `/employee-compensations/:compensationId`        | same as `GET /employee-compensations`                                                                           | Compensation detail                                         |
+| `PATCH`  | `/employee-compensations/:compensationId/end`    | `employee_compensation.manage`                                                                                  | End an open-ended compensation revision                     |
+| `GET`    | `/periods`                                       | `payroll.view` / `manage` / `process` / `review` / `approve` / `pay`                                            | List payroll periods                                        |
+| `POST`   | `/periods`                                       | `payroll.manage`                                                                                                | Create a payroll period                                     |
+| `GET`    | `/periods/:periodId`                             | same as `GET /periods`                                                                                          | Period detail with run counts                               |
+| `GET`    | `/runs`                                          | same as `GET /periods`                                                                                          | Paginated runs filtered by period/status                    |
+| `POST`   | `/runs`                                          | `payroll.manage` / `payroll.process`                                                                            | Create a draft run for a period                             |
+| `GET`    | `/runs/:runId`                                   | same as `GET /periods`                                                                                          | Run detail, employees, adjustments, and totals              |
+| `GET`    | `/runs/:runId/preview`                           | `payroll.manage` / `payroll.process` / `payroll.review`                                                         | Validate and preview draft calculations                     |
+| `POST`   | `/runs/:runId/process`                           | `payroll.process`                                                                                               | Calculate and validate a draft/processing run               |
+| `POST`   | `/runs/:runId/recalculate`                       | `payroll.process`                                                                                               | Recalculate a draft/processing run                          |
+| `POST`   | `/runs/:runId/exclusions`                        | `payroll.manage` / `payroll.process`                                                                            | Exclude an employee from a draft run with a reason          |
+| `DELETE` | `/runs/:runId/exclusions/:employeeId`            | `payroll.manage` / `payroll.process`                                                                            | Remove an exclusion from a draft run                        |
+| `POST`   | `/runs/:runId/review`                            | `payroll.review`                                                                                                | Mark a processed run reviewed                               |
+| `POST`   | `/runs/:runId/reject`                            | `payroll.review`                                                                                                | Reject a processed/reviewed run back to draft with reason   |
+| `POST`   | `/runs/:runId/approve`                           | `payroll.approve`                                                                                               | Approve and finalize a reviewed run and issue payslips      |
+| `POST`   | `/runs/:runId/cancel`                            | `payroll.manage` / `payroll.process`                                                                            | Cancel an unapproved run with a reason                      |
+| `PATCH`  | `/runs/:runId/payments`                          | `payroll.pay`                                                                                                   | Bulk update manual payment statuses on an approved run      |
+| `POST`   | `/runs/:runId/employees/:employeeId/adjustments` | `payroll.manage`                                                                                                | Add an audited earning/deduction adjustment                 |
+| `POST`   | `/runs/:runId/adjustments/:adjustmentId/reverse` | `payroll.manage`                                                                                                | Reverse an adjustment with an opposing entry                |
+| `GET`    | `/payslips`                                      | `payroll.view` / `manage` / `process` / `review` / `approve` / `pay`                                            | Administrative paginated payslip directory                  |
+| `GET`    | `/payslips/:payslipId`                           | same as `GET /payslips`                                                                                         | Administrative payslip detail                               |
+| `GET`    | `/payslips/:payslipId/pdf`                       | same as `GET /payslips`                                                                                         | Download payslip PDF attachment                             |
+| `GET`    | `/payslips/:payslipId/print`                     | same as `GET /payslips`                                                                                         | Print-friendly payslip HTML                                 |
+| `GET`    | `/me/payslips`                                   | `payroll.self_view`                                                                                             | Own payslips (linked employee only)                         |
+| `GET`    | `/me/payslips/:payslipId`                        | `payroll.self_view`                                                                                             | Own payslip detail                                          |
+| `GET`    | `/me/payslips/:payslipId/pdf`                    | `payroll.self_view`                                                                                             | Download own payslip PDF                                    |
+| `GET`    | `/me/payslips/:payslipId/print`                  | `payroll.self_view`                                                                                             | Print-friendly own payslip HTML                             |
+| `GET`    | `/reports/summary`                               | `payroll.reports.view` / `payroll.manage`                                                                       | Run-level payroll summary                                   |
+| `GET`    | `/reports/employees`                             | same as `/reports/summary`                                                                                      | Employee-wise payroll totals                                |
+| `GET`    | `/reports/departments`                           | same as `/reports/summary`                                                                                      | Department-wise payroll totals                              |
+| `GET`    | `/reports/components`                            | same as `/reports/summary`                                                                                      | Earnings and deduction component totals                     |
+| `GET`    | `/reports/payments`                              | same as `/reports/summary`                                                                                      | Payment status buckets and adjusted net                     |
+| `GET`    | `/reports/comparison`                            | same as `/reports/summary`                                                                                      | Period-to-period totals and deltas                          |
+
+Query parameters: `/employee-compensations` accepts `employeeId`, `salaryStructureId`, and
+`includeEnded` (default true); `/runs` accepts `periodId`, `status`, `page`, and `pageSize`
+(1–100); `/payslips` and `/me/payslips` accept `employeeId` (self routes reject any other
+employee), `runId`, `page`, and `pageSize`; every report accepts optional `periodId`,
+`from`, `to` (inclusive period-date filters, `from <= to`), and comma-separated `runIds` (up to
+50 UUIDs). `GET /me/payslips` requires a linked employee profile or returns
+`403 PAYSLIP_SELF_NOT_LINKED`.
+
+Salary structure create accepts:
+
+```json
+{
+  "name": "Standard structure",
+  "code": "STD",
+  "description": "Default engineering structure",
+  "effectiveFrom": "2026-01-01",
+  "effectiveTo": null,
+  "components": [
+    {
+      "name": "Basic salary",
+      "code": "BASIC",
+      "type": "EARNING",
+      "calculationType": "FIXED",
+      "amount": 0,
+      "percentage": 0,
+      "percentageBase": null,
+      "isBasic": true,
+      "prorationEligible": true,
+      "appliesToEmploymentTypes": ["FULL_TIME"],
+      "sequence": 1,
+      "isActive": true,
+      "notes": null
+    },
+    {
+      "name": "House rent allowance",
+      "code": "HRA",
+      "type": "EARNING",
+      "calculationType": "PERCENTAGE",
+      "amount": 0,
+      "percentage": 40,
+      "percentageBase": "BASIC",
+      "isBasic": false,
+      "prorationEligible": true,
+      "appliesToEmploymentTypes": ["FULL_TIME"],
+      "sequence": 2,
+      "isActive": true,
+      "notes": null
+    }
+  ]
+}
+```
+
+Compensation create accepts
+`{ "employeeId": "…", "salaryStructureId": "…", "monthlySalary": 30000, "effectiveFrom": "2026-01-01", "effectiveTo": null, "changeReason": "Initial assignment" }`;
+ending accepts `{ "effectiveTo": "2026-12-31" }`. Period create accepts
+`{ "name": "June 2026", "startDate": "2026-06-01", "endDate": "2026-06-30", "payDate": "2026-07-01" }`
+(optional `frequency`, `notes`). Run create accepts `{ "periodId": "…" }`. Exclusions accept
+`{ "employeeId": "…", "reason": "Unpaid leave of absence" }`. Review and approval accept optional
+`{ "note": "…" }`; reject and cancel require `{ "reason": "…" }` (minimum 3 characters).
+
+Payment updates accept:
+
+```json
+{
+  "payments": [
+    {
+      "employeeId": "…",
+      "paymentStatus": "PAID",
+      "paymentDate": "2026-07-02",
+      "paymentReference": "NEFT-REF-001",
+      "paymentNotes": null
+    }
+  ]
+}
+```
+
+`paymentStatus` is `PENDING`, `PAID`, or `FAILED`. `PAID` requires `paymentDate` and
+`paymentReference`; `FAILED` requires `paymentDate` or `paymentNotes`; unknown or duplicate
+employee entries are rejected with `409 PAYROLL_PAYMENT_INVALID`. Adjustments accept
+`{ "type": "EARNING", "amount": 500, "reason": "Retention bonus correction" }` (type is `EARNING`
+or `DEDUCTION`); reversal accepts `{ "reason": "…" }`.
+
+Common Phase 7 failures:
+
+- `409 PAYROLL_POLICY_INVALID`, `409 SALARY_STRUCTURE_INVALID_RANGE`,
+  `409 SALARY_STRUCTURE_BASIC_REQUIRED`, `409 SALARY_STRUCTURE_COMPONENT_INVALID` — policy or
+  structure component/configuration validation.
+- `409 SALARY_STRUCTURE_NAME_IN_USE`, `409 SALARY_STRUCTURE_CODE_IN_USE`,
+  `409 SALARY_STRUCTURE_IN_USE`, `409 SALARY_STRUCTURE_INACTIVE`,
+  `409 SALARY_STRUCTURE_NOT_EFFECTIVE` — structure uniqueness, effective window, or lifecycle.
+- `409 EMPLOYEE_COMPENSATION_OVERLAP`, `409 EMPLOYEE_COMPENSATION_INVALID_RANGE`,
+  `409 EMPLOYEE_COMPENSATION_OUTSIDE_EMPLOYMENT`, `409 EMPLOYEE_COMPENSATION_ALREADY_ENDED`,
+  `409 EMPLOYEE_COMPENSATION_NOT_FOUND` — compensation assignment rules.
+- `409 PAYROLL_PERIOD_DUPLICATE`, `409 PAYROLL_PERIOD_OVERLAP`, `409 PAYROLL_PERIOD_IN_USE` —
+  period conflicts.
+- `409 PAYROLL_RUN_DUPLICATE`, `409 PAYROLL_RUN_NOT_EDITABLE`, `409 PAYROLL_RUN_INVALID_STATE`,
+  `409 PAYROLL_RUN_NOT_CALCULATED`, `409 PAYROLL_RUN_NO_EMPLOYEES` — run lifecycle conflicts.
+- `409 PAYROLL_MISSING_COMPENSATION`, `409 PAYROLL_INVALID_COMPENSATION` — calculation preview or
+  processing cannot cover an employee.
+- `409 PAYROLL_EMPLOYEE_ALREADY_EXCLUDED`, `409 PAYROLL_EMPLOYEE_NOT_EXCLUDED`,
+  `409 PAYROLL_SELF_APPROVAL`, `409 PAYROLL_REJECTION_REASON_REQUIRED` — exclusions and review.
+- `409 PAYROLL_PAYMENT_INVALID`, `409 PAYROLL_ADJUSTMENT_NOT_ALLOWED`,
+  `409 PAYROLL_ADJUSTMENT_ALREADY_REVERSED`, `409 PAYROLL_ADJUSTMENT_REVERSAL_INVALID` — payment
+  and adjustment safeguards.
+- `404 PAYSLIP_NOT_FOUND`, `403 PAYSLIP_SELF_NOT_LINKED`, `403 PAYSLIP_SELF_ACCESS_DENIED` —
+  payslip and self-service access.
+- `422 VALIDATION_ERROR` — malformed identifiers, dates, amounts, enums, filters, or pagination.
+
 ### Error codes
 
-| Code                                         | Typical status | Meaning                                                 |
-| -------------------------------------------- | -------------- | ------------------------------------------------------- |
-| `VALIDATION_ERROR`                           | 422            | Shared Zod validation failed                            |
-| `BAD_REQUEST`                                | 400            | Malformed JSON or request                               |
-| `UNAUTHENTICATED`                            | 401            | Missing, expired, or revoked session                    |
-| `FORBIDDEN`                                  | 403            | Missing permission, membership, or active organization  |
-| `PERMISSION_ESCALATION`                      | 403            | Requested permissions exceed the actor's set            |
-| `INVALID_CREDENTIALS`                        | 401            | Generic email/password failure                          |
-| `EMAIL_IN_USE`                               | 409            | Email already belongs to an account                     |
-| `ORGANIZATION_SLUG_IN_USE`                   | 409            | Organization slug already exists                        |
-| `ROLE_KEY_IN_USE`                            | 409            | Role key already exists in the organization             |
-| `ROLE_IN_USE`                                | 409            | Role is still assigned to memberships                   |
-| `SYSTEM_ROLE_PROTECTED`                      | 409            | System role cannot be changed or deleted                |
-| `LAST_OWNER_PROTECTED`                       | 409            | Last active owner cannot be removed or demoted          |
-| `WORK_EMAIL_IN_USE`                          | 409            | Work email already used in the organization             |
-| `EMPLOYEE_NUMBER_CONFLICT`                   | 409            | Generated employee number collided; retry               |
-| `EMPLOYEE_SELF_MANAGER`                      | 409            | Employee cannot report to themselves                    |
-| `EMPLOYEE_MANAGER_CYCLE`                     | 409            | Reporting line would contain a cycle                    |
-| `EMPLOYEE_MANAGER_INACTIVE`                  | 409            | Reporting manager is terminated                         |
-| `EMPLOYEE_DEPARTMENT_INACTIVE`               | 409            | Referenced department is inactive                       |
-| `EMPLOYEE_JOB_TITLE_INACTIVE`                | 409            | Referenced job title is inactive                        |
-| `EMPLOYEE_TERMINATED`                        | 409            | Employee is already terminated                          |
-| `EMPLOYEE_TERMINATED_READ_ONLY`              | 409            | Terminated employee record cannot be edited             |
-| `EMPLOYEE_NOT_TERMINATED`                    | 409            | Only terminated employees can be restored               |
-| `EMPLOYEE_DATE_RANGE_INVALID`                | 409            | Employment end date precedes the joining date           |
-| `EMPLOYEE_USER_INVALID`                      | 409            | Login is not an active member or is already linked      |
-| `DEPARTMENT_CODE_IN_USE`                     | 409            | Department code already exists                          |
-| `DEPARTMENT_IN_USE`                          | 409            | Department still has active employees                   |
-| `DEPARTMENT_INACTIVE`                        | 409            | Department is inactive                                  |
-| `JOB_TITLE_CODE_IN_USE`                      | 409            | Job-title code already exists                           |
-| `JOB_TITLE_IN_USE`                           | 409            | Job title still has active employees                    |
-| `JOB_TITLE_INACTIVE`                         | 409            | Job title is inactive                                   |
-| `ATTENDANCE_ALREADY_RECORDED`                | 409            | Attendance already exists for the employee/date         |
-| `ATTENDANCE_DUPLICATE_CHECK_IN`              | 409            | An attendance record is already open or recorded        |
-| `ATTENDANCE_ALREADY_CHECKED_OUT`             | 409            | The record is already checked out                       |
-| `ATTENDANCE_NOT_CHECKED_IN`                  | 409            | Check-out requires an open check-in                     |
-| `ATTENDANCE_OPEN_RECORD`                     | 409            | An open record blocks the requested operation           |
-| `ATTENDANCE_INVALID_TIME_RANGE`              | 409            | Check-out is not after check-in                         |
-| `ATTENDANCE_DATE_MISMATCH`                   | 409            | Times do not fall on the attendance date                |
-| `ATTENDANCE_EMPLOYEE_TERMINATED`             | 409            | Terminated employees cannot record attendance           |
-| `ATTENDANCE_BEFORE_JOINING_DATE`             | 409            | Attendance predates the joining date                    |
-| `ATTENDANCE_AFTER_EMPLOYMENT_END`            | 409            | Attendance follows the employment end date              |
-| `ATTENDANCE_NO_SCHEDULE`                     | 409            | No schedule is effective for the employee/date          |
-| `ATTENDANCE_NON_WORKING_DAY`                 | 409            | Self check-in is disabled on this non-working day       |
-| `ATTENDANCE_SELF_NOT_LINKED`                 | 409            | The actor has no linked employee profile                |
-| `ATTENDANCE_SELF_ACCESS_DENIED`              | 403            | The actor attempted to access another employee's record |
-| `ATTENDANCE_POLICY_INVALID`                  | 409            | Attendance policy thresholds are invalid                |
-| `ATTENDANCE_CORRECTION_PENDING_EXISTS`       | 409            | A pending correction already exists for the record      |
-| `ATTENDANCE_CORRECTION_NOT_PENDING`          | 409            | Only pending corrections can be reviewed                |
-| `ATTENDANCE_CORRECTION_UNCHANGED`            | 409            | Proposed values match the current record                |
-| `ATTENDANCE_SELF_APPROVAL`                   | 409            | Reviewers cannot approve their own correction           |
-| `SCHEDULE_NAME_IN_USE`                       | 409            | Schedule name already exists in the organization        |
-| `SCHEDULE_IN_USE`                            | 409            | Current or future assignments block deactivation        |
-| `SCHEDULE_INACTIVE`                          | 409            | Inactive schedules cannot receive assignments           |
-| `SCHEDULE_ASSIGNMENT_OVERLAP`                | 409            | Assignment dates overlap an existing assignment         |
-| `SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE`     | 409            | Assignment end precedes its start                       |
-| `SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT`     | 409            | Assignment falls outside employment dates               |
-| `SCHEDULE_ASSIGNMENT_ALREADY_ENDED`          | 409            | Assignment already has an end date                      |
-| `HOLIDAY_DATE_IN_USE`                        | 409            | Duplicate holiday for the same date and scope           |
-| `LEAVE_TYPE_CODE_IN_USE`                     | 409            | Leave type code already exists in the organization      |
-| `LEAVE_TYPE_IN_USE`                          | 409            | Active assignments or pending requests block deactivate |
-| `LEAVE_TYPE_INACTIVE`                        | 409            | Leave type is inactive                                  |
-| `LEAVE_TYPE_NOT_APPLICABLE`                  | 409            | Employment type is not eligible for the leave type      |
-| `LEAVE_POLICY_NAME_IN_USE`                   | 409            | Leave policy name already exists in the organization    |
-| `LEAVE_POLICY_IN_USE`                        | 409            | Active assignments or pending requests block deactivate |
-| `LEAVE_POLICY_INACTIVE`                      | 409            | Assigned leave policy is inactive                       |
-| `LEAVE_POLICY_NOT_EFFECTIVE`                 | 409            | Policy or assignment dates are outside its window       |
-| `LEAVE_POLICY_ASSIGNMENT_OVERLAP`            | 409            | Assignment overlaps an existing policy assignment       |
-| `LEAVE_POLICY_ASSIGNMENT_INVALID_DATE_RANGE` | 409            | Assignment end precedes its start                       |
-| `LEAVE_POLICY_ASSIGNMENT_OUTSIDE_EMPLOYMENT` | 409            | Assignment falls outside employment dates               |
-| `LEAVE_POLICY_ASSIGNMENT_ALREADY_ENDED`      | 409            | Assignment already has an end date                      |
-| `LEAVE_NO_SCHEDULE`                          | 409            | No work schedule covers a non-holiday date              |
-| `LEAVE_DATE_RANGE_INVALID`                   | 409            | Request date range is invalid                           |
-| `LEAVE_DATE_RANGE_TOO_LONG`                  | 409            | Request range exceeds the supported calculation window  |
-| `LEAVE_YEAR_BOUNDARY`                        | 409            | Request crosses a leave-year boundary                   |
-| `LEAVE_HALF_DAY_NOT_ALLOWED`                 | 409            | Leave type does not allow half days                     |
-| `LEAVE_HALF_DAY_INVALID`                     | 409            | Half-day request targets invalid or non-working date    |
-| `LEAVE_NON_WORKING_RANGE`                    | 409            | Range contains no working days                          |
-| `LEAVE_BEFORE_JOINING_DATE`                  | 409            | Request predates the joining date                       |
-| `LEAVE_AFTER_EMPLOYMENT_END`                 | 409            | Request follows the employment end date                 |
-| `LEAVE_EMPLOYEE_TERMINATED`                  | 409            | Terminated employee cannot receive leave                |
-| `LEAVE_OVERLAP`                              | 409            | Request overlaps another active leave request           |
-| `LEAVE_DUPLICATE_REQUEST`                    | 409            | Duplicate active request for the same range/period      |
-| `LEAVE_MAX_CONSECUTIVE_EXCEEDED`             | 409            | Leave exceeds the policy consecutive-day limit          |
-| `LEAVE_INSUFFICIENT_BALANCE`                 | 409            | Requested days exceed available balance                 |
-| `LEAVE_NEGATIVE_BALANCE_BLOCKED`             | 409            | Adjustment would make balance negative                  |
-| `LEAVE_OPENING_BALANCE_EXISTS`               | 409            | Opening entry already exists for type/year              |
-| `LEAVE_CARRY_FORWARD_DISABLED`               | 409            | Policy does not allow carry forward                     |
-| `LEAVE_CARRY_FORWARD_LIMIT`                  | 409            | Carry forward exceeds policy cap                        |
-| `LEAVE_REQUEST_NOT_DRAFT`                    | 409            | Only drafts can be submitted                            |
-| `LEAVE_REQUEST_NOT_PENDING`                  | 409            | Only pending requests can be reviewed                   |
-| `LEAVE_REQUEST_NOT_APPROVED`                 | 409            | Operation requires an approved request                  |
-| `LEAVE_REQUEST_NOT_CANCELLABLE`              | 409            | Request can no longer be cancelled                      |
-| `LEAVE_CANCELLATION_NOT_PENDING`             | 409            | No pending cancellation request exists                  |
-| `LEAVE_SELF_APPROVAL`                        | 409            | Reviewer is linked to the requesting employee           |
-| `LEAVE_SELF_NOT_LINKED`                      | 409            | No linked employee profile for self-service             |
-| `LEAVE_SELF_ACCESS_DENIED`                   | 403            | Actor attempted to access another employee's leave      |
-| `LEAVE_LEDGER_INVALID`                       | 409            | Invalid ledger entry or duplicate reversal              |
-| `RATE_LIMITED`                               | 429            | Login rate limit exceeded                               |
-| `NOT_FOUND`                                  | 404            | Route, member, or role not found in the resolved tenant |
-| `SERVICE_NOT_READY`                          | 503            | Readiness check failed                                  |
-| `INTERNAL_ERROR`                             | 500            | Safe unexpected-error response                          |
+| Code                                         | Typical status | Meaning                                                    |
+| -------------------------------------------- | -------------- | ---------------------------------------------------------- |
+| `VALIDATION_ERROR`                           | 422            | Shared Zod validation failed                               |
+| `BAD_REQUEST`                                | 400            | Malformed JSON or request                                  |
+| `UNAUTHENTICATED`                            | 401            | Missing, expired, or revoked session                       |
+| `FORBIDDEN`                                  | 403            | Missing permission, membership, or active organization     |
+| `PERMISSION_ESCALATION`                      | 403            | Requested permissions exceed the actor's set               |
+| `INVALID_CREDENTIALS`                        | 401            | Generic email/password failure                             |
+| `EMAIL_IN_USE`                               | 409            | Email already belongs to an account                        |
+| `ORGANIZATION_SLUG_IN_USE`                   | 409            | Organization slug already exists                           |
+| `ROLE_KEY_IN_USE`                            | 409            | Role key already exists in the organization                |
+| `ROLE_IN_USE`                                | 409            | Role is still assigned to memberships                      |
+| `SYSTEM_ROLE_PROTECTED`                      | 409            | System role cannot be changed or deleted                   |
+| `LAST_OWNER_PROTECTED`                       | 409            | Last active owner cannot be removed or demoted             |
+| `WORK_EMAIL_IN_USE`                          | 409            | Work email already used in the organization                |
+| `EMPLOYEE_NUMBER_CONFLICT`                   | 409            | Generated employee number collided; retry                  |
+| `EMPLOYEE_SELF_MANAGER`                      | 409            | Employee cannot report to themselves                       |
+| `EMPLOYEE_MANAGER_CYCLE`                     | 409            | Reporting line would contain a cycle                       |
+| `EMPLOYEE_MANAGER_INACTIVE`                  | 409            | Reporting manager is terminated                            |
+| `EMPLOYEE_DEPARTMENT_INACTIVE`               | 409            | Referenced department is inactive                          |
+| `EMPLOYEE_JOB_TITLE_INACTIVE`                | 409            | Referenced job title is inactive                           |
+| `EMPLOYEE_TERMINATED`                        | 409            | Employee is already terminated                             |
+| `EMPLOYEE_TERMINATED_READ_ONLY`              | 409            | Terminated employee record cannot be edited                |
+| `EMPLOYEE_NOT_TERMINATED`                    | 409            | Only terminated employees can be restored                  |
+| `EMPLOYEE_DATE_RANGE_INVALID`                | 409            | Employment end date precedes the joining date              |
+| `EMPLOYEE_USER_INVALID`                      | 409            | Login is not an active member or is already linked         |
+| `DEPARTMENT_CODE_IN_USE`                     | 409            | Department code already exists                             |
+| `DEPARTMENT_IN_USE`                          | 409            | Department still has active employees                      |
+| `DEPARTMENT_INACTIVE`                        | 409            | Department is inactive                                     |
+| `JOB_TITLE_CODE_IN_USE`                      | 409            | Job-title code already exists                              |
+| `JOB_TITLE_IN_USE`                           | 409            | Job title still has active employees                       |
+| `JOB_TITLE_INACTIVE`                         | 409            | Job title is inactive                                      |
+| `ATTENDANCE_ALREADY_RECORDED`                | 409            | Attendance already exists for the employee/date            |
+| `ATTENDANCE_DUPLICATE_CHECK_IN`              | 409            | An attendance record is already open or recorded           |
+| `ATTENDANCE_ALREADY_CHECKED_OUT`             | 409            | The record is already checked out                          |
+| `ATTENDANCE_NOT_CHECKED_IN`                  | 409            | Check-out requires an open check-in                        |
+| `ATTENDANCE_OPEN_RECORD`                     | 409            | An open record blocks the requested operation              |
+| `ATTENDANCE_INVALID_TIME_RANGE`              | 409            | Check-out is not after check-in                            |
+| `ATTENDANCE_DATE_MISMATCH`                   | 409            | Times do not fall on the attendance date                   |
+| `ATTENDANCE_EMPLOYEE_TERMINATED`             | 409            | Terminated employees cannot record attendance              |
+| `ATTENDANCE_BEFORE_JOINING_DATE`             | 409            | Attendance predates the joining date                       |
+| `ATTENDANCE_AFTER_EMPLOYMENT_END`            | 409            | Attendance follows the employment end date                 |
+| `ATTENDANCE_NO_SCHEDULE`                     | 409            | No schedule is effective for the employee/date             |
+| `ATTENDANCE_NON_WORKING_DAY`                 | 409            | Self check-in is disabled on this non-working day          |
+| `ATTENDANCE_SELF_NOT_LINKED`                 | 409            | The actor has no linked employee profile                   |
+| `ATTENDANCE_SELF_ACCESS_DENIED`              | 403            | The actor attempted to access another employee's record    |
+| `ATTENDANCE_POLICY_INVALID`                  | 409            | Attendance policy thresholds are invalid                   |
+| `ATTENDANCE_CORRECTION_PENDING_EXISTS`       | 409            | A pending correction already exists for the record         |
+| `ATTENDANCE_CORRECTION_NOT_PENDING`          | 409            | Only pending corrections can be reviewed                   |
+| `ATTENDANCE_CORRECTION_UNCHANGED`            | 409            | Proposed values match the current record                   |
+| `ATTENDANCE_SELF_APPROVAL`                   | 409            | Reviewers cannot approve their own correction              |
+| `SCHEDULE_NAME_IN_USE`                       | 409            | Schedule name already exists in the organization           |
+| `SCHEDULE_IN_USE`                            | 409            | Current or future assignments block deactivation           |
+| `SCHEDULE_INACTIVE`                          | 409            | Inactive schedules cannot receive assignments              |
+| `SCHEDULE_ASSIGNMENT_OVERLAP`                | 409            | Assignment dates overlap an existing assignment            |
+| `SCHEDULE_ASSIGNMENT_INVALID_DATE_RANGE`     | 409            | Assignment end precedes its start                          |
+| `SCHEDULE_ASSIGNMENT_OUTSIDE_EMPLOYMENT`     | 409            | Assignment falls outside employment dates                  |
+| `SCHEDULE_ASSIGNMENT_ALREADY_ENDED`          | 409            | Assignment already has an end date                         |
+| `HOLIDAY_DATE_IN_USE`                        | 409            | Duplicate holiday for the same date and scope              |
+| `LEAVE_TYPE_CODE_IN_USE`                     | 409            | Leave type code already exists in the organization         |
+| `LEAVE_TYPE_IN_USE`                          | 409            | Active assignments or pending requests block deactivate    |
+| `LEAVE_TYPE_INACTIVE`                        | 409            | Leave type is inactive                                     |
+| `LEAVE_TYPE_NOT_APPLICABLE`                  | 409            | Employment type is not eligible for the leave type         |
+| `LEAVE_POLICY_NAME_IN_USE`                   | 409            | Leave policy name already exists in the organization       |
+| `LEAVE_POLICY_IN_USE`                        | 409            | Active assignments or pending requests block deactivate    |
+| `LEAVE_POLICY_INACTIVE`                      | 409            | Assigned leave policy is inactive                          |
+| `LEAVE_POLICY_NOT_EFFECTIVE`                 | 409            | Policy or assignment dates are outside its window          |
+| `LEAVE_POLICY_ASSIGNMENT_OVERLAP`            | 409            | Assignment overlaps an existing policy assignment          |
+| `LEAVE_POLICY_ASSIGNMENT_INVALID_DATE_RANGE` | 409            | Assignment end precedes its start                          |
+| `LEAVE_POLICY_ASSIGNMENT_OUTSIDE_EMPLOYMENT` | 409            | Assignment falls outside employment dates                  |
+| `LEAVE_POLICY_ASSIGNMENT_ALREADY_ENDED`      | 409            | Assignment already has an end date                         |
+| `LEAVE_NO_SCHEDULE`                          | 409            | No work schedule covers a non-holiday date                 |
+| `LEAVE_DATE_RANGE_INVALID`                   | 409            | Request date range is invalid                              |
+| `LEAVE_DATE_RANGE_TOO_LONG`                  | 409            | Request range exceeds the supported calculation window     |
+| `LEAVE_YEAR_BOUNDARY`                        | 409            | Request crosses a leave-year boundary                      |
+| `LEAVE_HALF_DAY_NOT_ALLOWED`                 | 409            | Leave type does not allow half days                        |
+| `LEAVE_HALF_DAY_INVALID`                     | 409            | Half-day request targets invalid or non-working date       |
+| `LEAVE_NON_WORKING_RANGE`                    | 409            | Range contains no working days                             |
+| `LEAVE_BEFORE_JOINING_DATE`                  | 409            | Request predates the joining date                          |
+| `LEAVE_AFTER_EMPLOYMENT_END`                 | 409            | Request follows the employment end date                    |
+| `LEAVE_EMPLOYEE_TERMINATED`                  | 409            | Terminated employee cannot receive leave                   |
+| `LEAVE_OVERLAP`                              | 409            | Request overlaps another active leave request              |
+| `LEAVE_DUPLICATE_REQUEST`                    | 409            | Duplicate active request for the same range/period         |
+| `LEAVE_MAX_CONSECUTIVE_EXCEEDED`             | 409            | Leave exceeds the policy consecutive-day limit             |
+| `LEAVE_INSUFFICIENT_BALANCE`                 | 409            | Requested days exceed available balance                    |
+| `LEAVE_NEGATIVE_BALANCE_BLOCKED`             | 409            | Adjustment would make balance negative                     |
+| `LEAVE_OPENING_BALANCE_EXISTS`               | 409            | Opening entry already exists for type/year                 |
+| `LEAVE_CARRY_FORWARD_DISABLED`               | 409            | Policy does not allow carry forward                        |
+| `LEAVE_CARRY_FORWARD_LIMIT`                  | 409            | Carry forward exceeds policy cap                           |
+| `LEAVE_REQUEST_NOT_DRAFT`                    | 409            | Only drafts can be submitted                               |
+| `LEAVE_REQUEST_NOT_PENDING`                  | 409            | Only pending requests can be reviewed                      |
+| `LEAVE_REQUEST_NOT_APPROVED`                 | 409            | Operation requires an approved request                     |
+| `LEAVE_REQUEST_NOT_CANCELLABLE`              | 409            | Request can no longer be cancelled                         |
+| `LEAVE_CANCELLATION_NOT_PENDING`             | 409            | No pending cancellation request exists                     |
+| `LEAVE_SELF_APPROVAL`                        | 409            | Reviewer is linked to the requesting employee              |
+| `LEAVE_SELF_NOT_LINKED`                      | 409            | No linked employee profile for self-service                |
+| `LEAVE_SELF_ACCESS_DENIED`                   | 403            | Actor attempted to access another employee's leave         |
+| `LEAVE_LEDGER_INVALID`                       | 409            | Invalid ledger entry or duplicate reversal                 |
+| `PAYROLL_POLICY_INVALID`                     | 409            | Payroll policy configuration is invalid                    |
+| `SALARY_STRUCTURE_NAME_IN_USE`               | 409            | Salary structure name already exists                       |
+| `SALARY_STRUCTURE_CODE_IN_USE`               | 409            | Salary structure code already exists                       |
+| `SALARY_STRUCTURE_IN_USE`                    | 409            | Structure is referenced or active compensation blocks edit |
+| `SALARY_STRUCTURE_INACTIVE`                  | 409            | Salary structure is inactive                               |
+| `SALARY_STRUCTURE_NOT_EFFECTIVE`             | 409            | Structure effective dates do not cover assignment          |
+| `SALARY_STRUCTURE_COMPONENT_INVALID`         | 409            | Salary structure components are invalid                    |
+| `SALARY_STRUCTURE_INVALID_RANGE`             | 409            | Structure effective dates are invalid                      |
+| `SALARY_STRUCTURE_BASIC_REQUIRED`            | 409            | Structure lacks one valid basic earning component          |
+| `EMPLOYEE_COMPENSATION_OVERLAP`              | 409            | Compensation overlaps another revision                     |
+| `EMPLOYEE_COMPENSATION_INVALID_RANGE`        | 409            | Compensation date range is invalid                         |
+| `EMPLOYEE_COMPENSATION_OUTSIDE_EMPLOYMENT`   | 409            | Compensation falls outside employment dates                |
+| `EMPLOYEE_COMPENSATION_ALREADY_ENDED`        | 409            | Compensation revision already has an end date              |
+| `EMPLOYEE_COMPENSATION_NOT_FOUND`            | 404            | Compensation revision was not found                        |
+| `PAYROLL_PERIOD_DUPLICATE`                   | 409            | Duplicate period name or exact date range                  |
+| `PAYROLL_PERIOD_OVERLAP`                     | 409            | Payroll period overlaps an existing period                 |
+| `PAYROLL_PERIOD_IN_USE`                      | 409            | Period cannot be changed while runs reference it           |
+| `PAYROLL_RUN_DUPLICATE`                      | 409            | An active run already exists for the period                |
+| `PAYROLL_RUN_NOT_EDITABLE`                   | 409            | Run state no longer allows exclusion edits                 |
+| `PAYROLL_RUN_INVALID_STATE`                  | 409            | Requested action is invalid for the run state              |
+| `PAYROLL_RUN_NOT_CALCULATED`                 | 409            | Run has no calculated employees for approval               |
+| `PAYROLL_RUN_NO_EMPLOYEES`                   | 409            | Run has no eligible employees                              |
+| `PAYROLL_MISSING_COMPENSATION`               | 409            | Employee compensation does not cover the period            |
+| `PAYROLL_INVALID_COMPENSATION`               | 409            | Compensation or structure is invalid for calculation       |
+| `PAYROLL_EMPLOYEE_ALREADY_EXCLUDED`          | 409            | Employee is already excluded from the run                  |
+| `PAYROLL_EMPLOYEE_NOT_EXCLUDED`              | 409            | Employee exclusion was not found                           |
+| `PAYROLL_SELF_APPROVAL`                      | 409            | Actor cannot approve a self-reviewed/own payroll run       |
+| `PAYROLL_REJECTION_REASON_REQUIRED`          | 422            | Rejection requires a reason                                |
+| `PAYROLL_PAYMENT_INVALID`                    | 409            | Payment update or status transition is invalid             |
+| `PAYROLL_ADJUSTMENT_NOT_ALLOWED`             | 409            | Adjustment or reversal would leave invalid adjusted net    |
+| `PAYROLL_ADJUSTMENT_ALREADY_REVERSED`        | 409            | Adjustment has already been reversed                       |
+| `PAYROLL_ADJUSTMENT_REVERSAL_INVALID`        | 409            | Reversal entry cannot itself be reversed                   |
+| `PAYSLIP_NOT_FOUND`                          | 404            | Payslip is not found in the organization                   |
+| `PAYSLIP_SELF_NOT_LINKED`                    | 403            | Actor has no linked employee profile                       |
+| `PAYSLIP_SELF_ACCESS_DENIED`                 | 403            | Actor attempted to access another employee's payslip       |
+| `RATE_LIMITED`                               | 429            | Login rate limit exceeded                                  |
+| `NOT_FOUND`                                  | 404            | Route, member, or role not found in the resolved tenant    |
+| `SERVICE_NOT_READY`                          | 503            | Readiness check failed                                     |
+| `INTERNAL_ERROR`                             | 500            | Safe unexpected-error response                             |
 
 ### Operational behavior
 
@@ -1270,6 +1675,16 @@ required by Prisma 7.
 | `LeaveBalance`                | Recomputed projection of one employee/type/leave-year ledger and pending usage; never edited directly.  |
 | `LeaveBalanceTransaction`     | Append-only signed-day ledger with manual credits, request usage, and compensating reversals.           |
 | `LeaveRequest`                | Leave workflow record with calculation snapshot, status, reviewer history, and cancellation state.      |
+| `PayrollPolicy`               | One row per organization: currency, precision, rounding, frequency, pay basis, and deduction rules.     |
+| `SalaryStructure`             | Tenant-scoped named/coded structure with effective dates and activation state.                          |
+| `SalaryStructureComponent`    | Ordered earning/deduction component with fixed/percentage calculation, base, applicability, sequence.   |
+| `EmployeeCompensation`        | Effective-dated salary assignment revision for one employee and structure; overlap protected.           |
+| `PayrollPeriod`               | Tenant-scoped payroll calendar period with name, dates, pay date, and frequency.                        |
+| `PayrollRun`                  | Calculation/approval/payment workflow record with snapshotted policy settings and totals.               |
+| `PayrollRunExclusion`         | Employee exclusion from a draft run with a required reason.                                             |
+| `PayrollRunEmployee`          | Calculated employee row with calculation JSON snapshot, totals, adjustments net, and payment status.    |
+| `PayrollAdjustment`           | Explicit earning/deduction adjustment or reversal with reason, status, and audit-safe references.       |
+| `Payslip`                     | Immutable finalized payslip with snapshot JSON, unique number, and live payment projection.             |
 | `MembershipStatus`            | `INVITED`, `ACTIVE`, `SUSPENDED`.                                                                       |
 | `EmploymentType`              | `FULL_TIME`, `PART_TIME`, `CONTRACT`, `INTERN`.                                                         |
 | `EmploymentStatus`            | `ACTIVE`, `ON_LEAVE`, `TERMINATED`.                                                                     |
@@ -1281,6 +1696,16 @@ required by Prisma 7.
 | `LeaveBalanceTransactionType` | `OPENING`, `GRANT`, `ADJUSTMENT`, `CARRY_FORWARD`, `LEAVE_USED`, `LEAVE_REVERSAL`.                      |
 | `LeaveGrantMethod`            | `MANUAL`, `ANNUAL_GRANT` (metadata only; no automatic scheduler).                                       |
 | `HalfDayPeriod`               | `MORNING`, `AFTERNOON`.                                                                                 |
+| `PayrollComponentType`        | `EARNING`, `DEDUCTION`.                                                                                 |
+| `PayrollCalculationType`      | `FIXED`, `PERCENTAGE`.                                                                                  |
+| `PayrollPercentageBase`       | `BASIC`, `GROSS_EARNINGS`.                                                                              |
+| `PayrollRoundingMode`         | `HALF_UP`, `HALF_EVEN`, `FLOOR`, `CEIL`.                                                                |
+| `PayrollFrequency`            | `MONTHLY`, `BIWEEKLY`, `WEEKLY`.                                                                        |
+| `PayrollPayBasis`             | `CALENDAR_DAYS`, `FIXED_30_DAYS`.                                                                       |
+| `PayrollRunStatus`            | `DRAFT`, `PROCESSING`, `REVIEWED`, `APPROVED`, `PAID`, `CANCELLED`.                                     |
+| `PayrollPaymentStatus`        | `PENDING`, `PAID`, `FAILED`.                                                                            |
+| `PayrollAdjustmentType`       | `EARNING`, `DEDUCTION`.                                                                                 |
+| `PayrollAdjustmentStatus`     | `ACTIVE`, `REVERSED`.                                                                                   |
 
 Design decisions:
 
@@ -1354,6 +1779,23 @@ Design decisions:
   leave-year dates as PostgreSQL `date`. Partial unique indexes reject duplicate active ranges
   (with morning/afternoon half-days keyed distinctly), and CHECK constraints enforce valid
   half-day shape and date order.
+- The Phase 7 migration is `20261220120000_add_payroll_management`; it adds the payroll enums,
+  eleven tables, foreign keys, indexes, and CHECK constraints. `payroll_policies` is keyed by
+  `organizationId`. `salary_structures` and `payroll_periods` have unique `(organizationId, name)`
+  constraints; structures also have unique `code`, and components have unique
+  `(structureId, code)`. `employee_compensations` stores exact `monthlySalary`,
+  `revisionNumber`, and currency with a unique `(organizationId, employeeId, effectiveFrom)` and
+  a partial unique index allowing only one open-ended revision per employee; employee and
+  structure references use `ON DELETE RESTRICT`.
+- `payroll_runs` snapshot currency/precision/rounding and store an unconstrained `status` checked
+  by service transitions, with a partial unique index allowing at most one non-cancelled run per
+  period and a unique `(periodId, runNumber)`. Exclusions are unique per `(runId, employeeId)` and
+  calculated employees unique per `(runId, employeeId)`. `payroll_adjustments` form an audited
+  adjustment/reversal trail with a unique `reversalOfAdjustmentId` so each entry reverses once.
+  `payslips` are unique per `runEmployeeId` and `(organizationId, payslipNumber)`, with
+  `ON DELETE RESTRICT` protecting issued history. CHECK constraints guard currency codes,
+  precision, positive salaries/amounts, date/range ordering, non-negative totals/payable days,
+  basic-component shape, cancellation reasons, and paid dates.
 - `attendance_records.leaveRequestId` links auto-created `ON_LEAVE` rows to their request with
   `ON DELETE SET NULL`. Approval inserts only when no record exists for the employee/date, and
   cancellation deletes only untouched `ADMIN`/`ON_LEAVE` rows with zero minutes and no
@@ -1370,48 +1812,61 @@ Design decisions:
 
 Routes:
 
-| Route                                   | Access                                          | Purpose                                                           |
-| --------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
-| `/login`                                | Public only                                     | Sign in, password visibility toggle, generic errors               |
-| `/register`                             | Public only                                     | Create account, organization, roles, and owner membership         |
-| `/`                                     | Authenticated                                   | Overview with live readiness, active role, and access summary     |
-| `/people`                               | `employees.view`                                | Employee directory with search, filters, sort, and pagination     |
-| `/people/new`                           | `employees.create`                              | Create an employee record                                         |
-| `/people/:employeeId`                   | `employees.view`                                | Employee profile, lifecycle actions, and metadata                 |
-| `/people/:employeeId/edit`              | `employees.update`                              | Edit an active or on-leave employee                               |
-| `/people/departments`                   | `employees.view`                                | Department directory; mutations need `departments.manage`         |
-| `/people/job-titles`                    | `employees.view`                                | Job-title directory; mutations need `job_titles.manage`           |
-| `/attendance`                           | Attendance access                               | Today, self check-in/out, daily table, summary, and open sessions |
-| `/attendance/history`                   | `attendance.self_view` / `self_check_in`        | Personal history and correction requests                          |
-| `/attendance/records/:recordId`         | `attendance.view` / `manage`                    | Record detail and correction request                              |
-| `/attendance/employees/:employeeId`     | `attendance.view` / `manage`                    | Employee history, assignments, admin record creation              |
-| `/attendance/schedules`                 | `attendance.view` / `manage`                    | Schedule directory; mutations need `attendance.manage`            |
-| `/attendance/schedules/:scheduleId`     | `attendance.view` / `manage`                    | Schedule editor, status, and assignments                          |
-| `/attendance/holidays`                  | `attendance.view` / `manage`                    | Holiday calendar; mutations need `attendance.manage`              |
-| `/attendance/corrections`               | `attendance.manage`                             | Correction inbox with status filter and pagination                |
-| `/attendance/corrections/:correctionId` | `attendance.view` / `manage`                    | Correction detail and review decision                             |
-| `/attendance/policy`                    | `attendance.manage`                             | Attendance thresholds and self-service policy                     |
-| `/leave`                                | Any leave permission                            | Leave overview, balances, requests, and workflow shortcuts        |
-| `/leave/new`                            | `leave.self_request`                            | Self-service request with live day/balance preview                |
-| `/leave/requests`                       | `leave.self_view` / `leave.self_request`        | Own request history with status filters and pagination            |
-| `/leave/requests/:requestId`            | Leave access matching ownership                 | Shared request detail, calculation snapshot, and actions          |
-| `/leave/balances`                       | `leave.self_view` / `leave.self_request`        | Own derived balances and ledger transactions                      |
-| `/leave/inbox`                          | Leave management view/approve/create            | Filterable request inbox with detail links                        |
-| `/leave/team`                           | `leave.balances.view` / `adjust` / manage       | Employee selector, balances, ledger, and manual adjustments       |
-| `/leave/types`                          | `leave.types.manage` / `leave.view` / manage    | Leave type directory with create/edit and activation controls     |
-| `/leave/policies`                       | `leave.policies.manage` / `leave.view` / manage | Leave policy directory                                            |
-| `/leave/policies/:policyId`             | `leave.policies.manage` / `leave.view` / manage | Policy editor and assignment creation                             |
-| `/leave/assignments`                    | `leave.policies.manage` / `leave.view` / manage | Effective-dated assignment directory with end action              |
-| `/leave/reports`                        | `leave.reports.view` / `leave.manage`           | Pending, employee, department, and utilization reports            |
-| `/organization`                         | Authenticated                                   | Organization overview, access snapshot, and counts                |
-| `/organization/settings`                | Authenticated                                   | Organization identity; editable with `organization.update`        |
-| `/organization/members`                 | `members.view`                                  | Member directory with search                                      |
-| `/organization/members/:membershipId`   | `members.view`                                  | Member detail, effective permissions, role assignment, removal    |
-| `/organization/roles`                   | `roles.view`                                    | System and custom role catalog                                    |
-| `/organization/roles/new`               | `roles.manage`                                  | Create a custom role with the permission editor                   |
-| `/organization/roles/:roleId`           | `roles.view`                                    | Role detail; editable with `roles.manage` and sufficient access   |
-| `/design`                               | Authenticated                                   | Living design-system reference                                    |
-| `*`                                     | Authenticated                                   | Branded 404                                                       |
+| Route                                     | Access                                          | Purpose                                                           |
+| ----------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------- |
+| `/login`                                  | Public only                                     | Sign in, password visibility toggle, generic errors               |
+| `/register`                               | Public only                                     | Create account, organization, roles, and owner membership         |
+| `/`                                       | Authenticated                                   | Overview with live readiness, active role, and access summary     |
+| `/people`                                 | `employees.view`                                | Employee directory with search, filters, sort, and pagination     |
+| `/people/new`                             | `employees.create`                              | Create an employee record                                         |
+| `/people/:employeeId`                     | `employees.view`                                | Employee profile, lifecycle actions, and metadata                 |
+| `/people/:employeeId/edit`                | `employees.update`                              | Edit an active or on-leave employee                               |
+| `/people/departments`                     | `employees.view`                                | Department directory; mutations need `departments.manage`         |
+| `/people/job-titles`                      | `employees.view`                                | Job-title directory; mutations need `job_titles.manage`           |
+| `/attendance`                             | Attendance access                               | Today, self check-in/out, daily table, summary, and open sessions |
+| `/attendance/history`                     | `attendance.self_view` / `self_check_in`        | Personal history and correction requests                          |
+| `/attendance/records/:recordId`           | `attendance.view` / `manage`                    | Record detail and correction request                              |
+| `/attendance/employees/:employeeId`       | `attendance.view` / `manage`                    | Employee history, assignments, admin record creation              |
+| `/attendance/schedules`                   | `attendance.view` / `manage`                    | Schedule directory; mutations need `attendance.manage`            |
+| `/attendance/schedules/:scheduleId`       | `attendance.view` / `manage`                    | Schedule editor, status, and assignments                          |
+| `/attendance/holidays`                    | `attendance.view` / `manage`                    | Holiday calendar; mutations need `attendance.manage`              |
+| `/attendance/corrections`                 | `attendance.manage`                             | Correction inbox with status filter and pagination                |
+| `/attendance/corrections/:correctionId`   | `attendance.view` / `manage`                    | Correction detail and review decision                             |
+| `/attendance/policy`                      | `attendance.manage`                             | Attendance thresholds and self-service policy                     |
+| `/leave`                                  | Any leave permission                            | Leave overview, balances, requests, and workflow shortcuts        |
+| `/leave/new`                              | `leave.self_request`                            | Self-service request with live day/balance preview                |
+| `/leave/requests`                         | `leave.self_view` / `leave.self_request`        | Own request history with status filters and pagination            |
+| `/leave/requests/:requestId`              | Leave access matching ownership                 | Shared request detail, calculation snapshot, and actions          |
+| `/leave/balances`                         | `leave.self_view` / `leave.self_request`        | Own derived balances and ledger transactions                      |
+| `/leave/inbox`                            | Leave management view/approve/create            | Filterable request inbox with detail links                        |
+| `/leave/team`                             | `leave.balances.view` / `adjust` / manage       | Employee selector, balances, ledger, and manual adjustments       |
+| `/leave/types`                            | `leave.types.manage` / `leave.view` / manage    | Leave type directory with create/edit and activation controls     |
+| `/leave/policies`                         | `leave.policies.manage` / `leave.view` / manage | Leave policy directory                                            |
+| `/leave/policies/:policyId`               | `leave.policies.manage` / `leave.view` / manage | Policy editor and assignment creation                             |
+| `/leave/assignments`                      | `leave.policies.manage` / `leave.view` / manage | Effective-dated assignment directory with end action              |
+| `/leave/reports`                          | `leave.reports.view` / `leave.manage`           | Pending, employee, department, and utilization reports            |
+| `/payroll`                                | Any payroll permission                          | Payroll overview, policy summary, recent runs, and links          |
+| `/payroll/salary-structures`              | Structure/manage/view/compensation permissions  | Salary structure directory                                        |
+| `/payroll/salary-structures/new`          | `salary_structures.manage`                      | Create a salary structure and ordered components                  |
+| `/payroll/salary-structures/:structureId` | Structure/manage/view/compensation permissions  | Structure editor, component list, and activation controls         |
+| `/payroll/compensations`                  | Compensation view/manage or `payroll.manage`    | Assign compensation and inspect revision history                  |
+| `/payroll/runs`                           | Run view/manage/process/review/approve/pay      | Periods and runs directory with period creation                   |
+| `/payroll/runs/:runId`                    | Run view/manage/process/review/approve/pay      | Run detail, preview, lifecycle, exclusions, payments, adjustments |
+| `/payroll/payslips`                       | Run view/manage/process/review/approve/pay      | Administrative payslip directory with run filter                  |
+| `/payroll/payslips/:payslipId`            | Run view/manage/process/review/approve/pay      | Payslip detail, breakdown, adjustments, PDF and print             |
+| `/payroll/me/payslips`                    | `payroll.self_view`                             | Own issued payslips with run filter                               |
+| `/payroll/me/payslips/:payslipId`         | `payroll.self_view`                             | Own payslip detail, PDF download, and print view                  |
+| `/payroll/reports`                        | `payroll.reports.view` / `payroll.manage`       | Summary, employee, department, component, payment, comparison     |
+| `/payroll/policy`                         | Payroll view/manage/process/reports             | Payroll policy and deduction settings                             |
+| `/organization`                           | Authenticated                                   | Organization overview, access snapshot, and counts                |
+| `/organization/settings`                  | Authenticated                                   | Organization identity; editable with `organization.update`        |
+| `/organization/members`                   | `members.view`                                  | Member directory with search                                      |
+| `/organization/members/:membershipId`     | `members.view`                                  | Member detail, effective permissions, role assignment, removal    |
+| `/organization/roles`                     | `roles.view`                                    | System and custom role catalog                                    |
+| `/organization/roles/new`                 | `roles.manage`                                  | Create a custom role with the permission editor                   |
+| `/organization/roles/:roleId`             | `roles.view`                                    | Role detail; editable with `roles.manage` and sufficient access   |
+| `/design`                                 | Authenticated                                   | Living design-system reference                                    |
+| `*`                                       | Authenticated                                   | Branded 404                                                       |
 
 Behavior:
 
@@ -1480,6 +1935,25 @@ Behavior:
   actions use confirmation dialogs and accessible toasts; layouts remain responsive down to small
   screens. Reports validate date ranges before loading and degrade gracefully when optional
   employee or leave-type lookups are forbidden.
+- The Payroll area shares a layout and permission-filtered tabs. The overview summarizes the
+  policy, structure count, recent runs, and own payslips, and links only to screens the actor may
+  open. Salary structure screens validate the shared component contract, lock component edits once
+  compensation references the structure, and expose activate/deactivate controls.
+- Compensation screens list employees eligible for assignment, preselect a structure, allow an
+  optional end date and revision reason, show the selected structure's components, and display
+  revision history with an explicit end action for open revisions.
+- The periods and runs directory creates non-overlapping periods and draft runs, filters runs by
+  period and status, and paginates history. The run detail screen shows totals and employee
+  calculation breakdowns, live preview warnings/errors, exclusions with reasons, review/reject,
+  approval, cancellation, bulk payment updates, and adjustment/reversal dialogs constrained by
+  current state and permission.
+- Payslip screens filter by run, paginate, display frozen breakdowns alongside current payment
+  status and adjustments, download the PDF attachment, and open the print-friendly HTML view. The
+  self-service scope uses only the caller's linked-employee endpoints.
+- Payroll reports validate optional date ranges locally, support period and run filters, cover the
+  six report tabs with explicit loading/empty/error states, and format amounts using the policy
+  currency and precision. Policy settings show read-only values without `payroll.manage` and
+  validate editable ranges before saving.
 - Role assignment disables roles the actor cannot grant and explains why. The permission
   editor disables permissions outside the actor's set and provides per-module select-all.
 - Destructive actions (member removal, role deletion) require confirmation, display server
@@ -1582,6 +2056,23 @@ Coverage includes:
   cross-tenant identifiers returning `404`, and management permission gates.
 - Transactional leave audit events and rollback of request, balance, cancellation, attendance, and
   audit writes when validation or database constraints fail.
+- Payroll policy defaults and validation, salary structure component rules (one fixed basic
+  earning, percentage bases, employment applicability, activation, usage lock), and compensation
+  revision assignment, overlap/back-dating rejection, auto-close, ending, and termination rules.
+- BigInt-scaled calculation engine coverage: fixed and percentage components, basic/gross bases,
+  calendar-day and fixed-month proration, joiners/leavers, mid-period revisions, unpaid leave,
+  absence and half-day de-duplication, late grace/threshold blocks, warning generation, rounding
+  modes, and net-pay floor.
+- Payroll periods and runs: duplicate/overlap prevention, single active run per period,
+  exclusions, preview blockers/warnings, process/recalculate version increments, review/reject,
+  approval and immutable payslip snapshots, cancellation guards, bulk payment updates, and
+  adjusted-net protection for adjustments and reversals.
+- Payslip number generation, admin and self-service directories/details, linked-employee and
+  ownership checks, tenant isolation, HTML/PDF output, and payroll reports (summary, employee,
+  department, components, payments including zero-count status rows, and period comparison).
+- Payroll permission gates (`payroll.*`, `salary_structures.manage`,
+  `employee_compensation.*`), self-approval restrictions, default-role exclusion for Admin/HR
+  Manager, and transactional payroll audit events without salary or amount metadata.
 - Frontend permission grouping, escalation checks, role-key derivation, navigation filtering,
   and API error mapping.
 - Deterministic clock and timezone-aware integration fixtures; DB-backed suites run serially and
@@ -1804,6 +2295,90 @@ Invoke-RestMethod -Method Post `
   -Uri "http://localhost:4000/api/organizations/current/leave/requests/$($leaveRequest.data.request.id)/cancellation/approve" `
   -ContentType 'application/json' -Body '{"reviewNote":"Smoke test cancellation approval."}' -WebSession $session
 
+# Phase 7: payroll policy, structure, compensation, period, run, lifecycle, payment, reports
+Invoke-RestMethod -Method Patch -Uri http://localhost:4000/api/organizations/current/payroll/policy `
+  -ContentType 'application/json' `
+  -Body '{"currency":"INR","currencyPrecision":2,"roundingMode":"HALF_UP","frequency":"MONTHLY","payBasis":"CALENDAR_DAYS","fixedMonthDays":30,"absenceDeductionEnabled":true,"lateDeductionEnabled":false,"lateGraceMinutes":10,"lateOccurrencesPerDay":3,"unpaidLeaveDeductionEnabled":true}' `
+  -WebSession $session
+
+$structureBody = @{
+  name = 'Standard structure'
+  code = 'STD'
+  description = 'Smoke test salary structure'
+  effectiveFrom = '2026-01-01'
+  effectiveTo = $null
+  components = @(
+    @{
+      name = 'Basic salary'
+      code = 'BASIC'
+      type = 'EARNING'
+      calculationType = 'FIXED'
+      amount = 0
+      percentage = 0
+      percentageBase = $null
+      isBasic = $true
+      prorationEligible = $true
+      appliesToEmploymentTypes = @('FULL_TIME')
+      sequence = 1
+      isActive = $true
+      notes = $null
+    }
+  )
+} | ConvertTo-Json -Depth 5
+$structure = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/organizations/current/payroll/salary-structures `
+  -ContentType 'application/json' -Body $structureBody -WebSession $session
+
+$compensation = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/organizations/current/payroll/employee-compensations `
+  -ContentType 'application/json' `
+  -Body (@{
+    employeeId = $employee.data.employee.id
+    salaryStructureId = $structure.data.structure.id
+    monthlySalary = 30000
+    effectiveFrom = '2026-05-01'
+    effectiveTo = $null
+    changeReason = 'Smoke test initial compensation'
+  } | ConvertTo-Json) `
+  -WebSession $session
+
+$payrollPeriod = Invoke-RestMethod -Method Post `
+  -Uri http://localhost:4000/api/organizations/current/payroll/periods `
+  -ContentType 'application/json' `
+  -Body '{"name":"May 2026","startDate":"2026-05-01","endDate":"2026-05-31","payDate":"2026-06-01"}' `
+  -WebSession $session
+$run = Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/organizations/current/payroll/runs `
+  -ContentType 'application/json' -Body (@{ periodId = $payrollPeriod.data.period.id } | ConvertTo-Json) `
+  -WebSession $session
+$runId = $run.data.run.id
+
+Invoke-RestMethod -Uri "http://localhost:4000/api/organizations/current/payroll/runs/$runId/preview" -WebSession $session
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/payroll/runs/$runId/process" -WebSession $session
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/payroll/runs/$runId/review" `
+  -ContentType 'application/json' -Body '{"note":"Smoke test review."}' -WebSession $session
+Invoke-RestMethod -Method Post -Uri "http://localhost:4000/api/organizations/current/payroll/runs/$runId/approve" `
+  -ContentType 'application/json' -Body '{"note":"Smoke test approval."}' -WebSession $session
+
+$payslips = Invoke-RestMethod -Uri "http://localhost:4000/api/organizations/current/payroll/payslips?runId=$runId" -WebSession $session
+$payslipId = $payslips.data.payslips[0].id
+Invoke-RestMethod -Uri "http://localhost:4000/api/organizations/current/payroll/payslips/$payslipId" -WebSession $session
+Invoke-WebRequest -Uri "http://localhost:4000/api/organizations/current/payroll/payslips/$payslipId/pdf" -WebSession $session -OutFile './payslip.pdf'
+Invoke-RestMethod -Method Patch -Uri "http://localhost:4000/api/organizations/current/payroll/runs/$runId/payments" `
+  -ContentType 'application/json' `
+  -Body (@{
+    payments = @(@{
+      employeeId = $employee.data.employee.id
+      paymentStatus = 'PAID'
+      paymentDate = '2026-06-01'
+      paymentReference = 'NEFT-SMOKE-001'
+      paymentNotes = $null
+    })
+  } | ConvertTo-Json -Depth 4) `
+  -WebSession $session
+
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/payroll/reports/summary' -WebSession $session
+Invoke-RestMethod -Uri 'http://localhost:4000/api/organizations/current/payroll/reports/payments' -WebSession $session
+
 # Revoke the session
 Invoke-RestMethod -Method Post -Uri http://localhost:4000/api/auth/logout -WebSession $session
 ```
@@ -1988,30 +2563,83 @@ account provisioned through the local seed path.
     links, and their audit events exist in the database after each action, and that a failed
     validation or approval leaves no partial ledger, request, attendance, or audit row.
 
-## Phase 6 boundaries
+### Phase 7 payroll walkthrough
+
+1. Sign in as an owner (or a role holding the required payroll permissions) and open **Payroll**.
+   Confirm the overview summarizes the policy, structures, recent runs, and own payslips (for a
+   linked employee), with links filtered to the actor's permissions.
+2. Open **Payroll → Policy & settings**, adjust currency, precision, rounding, pay basis, fixed
+   month days, and deduction switches, and save. Confirm a non-manager sees read-only values and
+   that a direct `PATCH` from another role returns `403`.
+3. Open **Payroll → Salary structures**, create a structure with one fixed basic earning and a
+   percentage earning/deduction, then activate/deactivate it. Attempt a second basic component,
+   an invalid component shape, or duplicate code/name and confirm the field or conflict error.
+   Assign it to an employee, then confirm component edits are locked while descriptive metadata
+   remains editable and deactivation is blocked while active compensation exists.
+4. Open **Payroll → Employee compensation**, select an active employee and structure, set a
+   monthly salary and effective date, and save. Confirm revision numbers advance, the previous
+   open revision closes automatically, overlapping or outside-employment revisions are rejected,
+   and ended revisions can be inspected in history.
+5. Open **Payroll → Periods & runs**, create a non-overlapping period, then start a draft run.
+   Confirm duplicate names/dates and overlapping periods are rejected, and a second non-cancelled
+   run for the same period returns `PAYROLL_RUN_DUPLICATE`.
+6. Open the run detail. Confirm the preview shows per-employee calculations, errors, warnings, and
+   `canProcess`; exclude an employee with a reason and confirm the preview excludes them. Process
+   the run (or recalculate) and confirm `calculationVersion`, totals, and snapshots update only
+   while the run remains draft/processing.
+7. Mark the run reviewed, reject it with a reason, re-process it, and review it again. Confirm
+   rejection returns it to draft and clears calculated employees. Approve with a different
+   reviewer holding `payroll.approve`; confirm its self-review/self-employee guard blocks
+   non-owner self-approval with `PAYROLL_SELF_APPROVAL` and that approval issues payslips.
+8. On the approved run, record a manual payment status (`PAID` with date/reference, `FAILED` with
+   note) and confirm paid entries cannot revert and all-paid runs become `PAID`. Add an earning or
+   deduction adjustment, attempt one that would make adjusted net negative (blocked), then reverse
+   an adjustment and confirm the opposing entry and `REVERSED` status.
+9. Open **Payroll → Payslips** (and **My payslips** as the linked employee). Confirm the run filter,
+   frozen breakdown, payment status, and adjustment trail. Download the PDF and open the print
+   view; confirm a self-service user cannot open another employee's payslip (`403`).
+10. Open **Payroll → Reports** and switch through summary, employee, department, component,
+    payment status (including zero-count rows), and comparison views with period/date filters.
+    Confirm invalid date ranges are rejected before loading and a non-report role gets `403`.
+11. Change the salary, structure, policy, attendance, or leave after approval and confirm the
+    approved run, payslips, PDF/print output, and reports still reflect the frozen snapshot while
+    payment status and adjustments reflect current entries.
+12. Sign in as an Admin or HR Manager (no payroll permissions) and confirm payroll navigation and
+    routes are hidden/denied. In a second organization, open structure, compensation, period, run,
+    payslip, and adjustment identifiers from the first organization and confirm `404` without
+    leaked data.
+13. Confirm payroll policy, structures, compensations, periods, runs, exclusions, employees,
+    adjustments, payslips, and audit events exist in the database after each successful action,
+    that failed validation leaves no partial row or audit entry, and that audit metadata contains
+    no salary or amount values.
+
+## Phase 7 boundaries
 
 Out of scope by design:
 
-- Payroll, compensation, benefits, documents, performance, and recruitment. Attendance minutes and
-  leave days are stored but never posted to payroll.
-- Automatic leave accrual, scheduled accrual jobs, and automatic carry-forward execution. Opening
-  balances, grants, adjustments, and carry-forwards are explicit manual ledger entries.
-- Leave encashment, leave liability valuation, comp-off, overtime conversion, and payroll-facing
-  balance exports.
-- Email, SMS, push, and calendar notifications for requests, decisions, or cancellations.
-- External calendar synchronization, public-holiday APIs, and automatic holiday import.
-- Biometrics, device integrations, GPS/geofencing, facial recognition, QR/NFC check-in, and
-  mobile-native apps.
-- Overnight schedules; end time must be later than start time on the same local day.
-- Automatic absence generation, scheduled jobs, and a bulk attendance import endpoint. The
-  `IMPORT` source exists in the contract and schema for a future importer.
+- Bank account validation, direct deposit/ACH/NEFT/SEPA integrations, payment gateways, payment
+  reconciliation, and automatic disbursement. Payment status and references are manually tracked.
+- Statutory payroll engines: tax slabs, income tax/TDS, provident fund, ESI, professional tax,
+  gratuity, bonus, minimum-wage or jurisdiction-specific rates, contribution ceilings, filing
+  formats, challans, and compliance reporting. Component names are user-defined labels only.
+- Payroll scheduling, automatic period creation, automatic run processing, and automatic
+  accrual/remittance jobs. Periods and runs are created explicitly.
+- Benefits administration, reimbursements, loans/advances, expense claims, overtime pay, shift
+  differentials, and leave encashment. Overtime/night-shift currency calculations are not modeled.
+- Multi-currency runs within one organization policy, per-employee currency overrides, exchange
+  rates, and currency conversion. Amounts are stored in the policy currency.
+- Retroactive recalculation of approved/paid runs. Corrections happen only through explicit
+  adjustments and reversals with audit history; payslips remain frozen snapshots.
+- Attendance/leave imports and third-party HRMS integrations; attendance and approved leave are
+  read from Phase 5/6 records only.
+- Email, SMS, push, or calendar delivery of payslips. Downloads and print views are browser/API
+  outputs only.
 - Multiple simultaneous roles per membership. Memberships carry one role.
-- Self-service access to the management record detail route; self users use history and
-  correction requests. Leave self-service uses the shared request detail with ownership checks.
 - Audit-log read/export APIs and retention automation.
 - Self-hosted employee invitations, email verification, and email delivery.
 - Employee deletion. Employees are soft-terminated and restored; structural records, schedules,
-  holidays, leave types, and leave policies are deactivated or retained rather than deleted.
+  holidays, leave types, leave policies, salary structures, and periods are deactivated or
+  retained rather than deleted.
 - Password reset, MFA, SSO, and active-session/device management UI.
 - Shared rate-limit storage for multi-instance deployments.
 - Cross-site API deployment without an additional CSRF mechanism.

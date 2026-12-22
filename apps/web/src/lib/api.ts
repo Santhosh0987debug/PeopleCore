@@ -138,6 +138,10 @@ function endpoint(path: string): string {
   return `${API_BASE_URL}${path}`;
 }
 
+export function apiUrl(path: string): string {
+  return endpoint(path);
+}
+
 async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();

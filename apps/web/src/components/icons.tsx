@@ -17,6 +17,7 @@ export type IconName =
   | 'plus'
   | 'search'
   | 'briefcase'
+  | 'payroll'
   | 'building'
   | 'server'
   | 'database'
@@ -125,6 +126,13 @@ const iconPaths: Record<IconName, ReactNode> = {
       <rect x="3.5" y="7.5" width="17" height="12" rx="1.5" />
       <path d="M9 7.5v-2A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2" />
       <path d="M3.5 12.5h17" />
+    </>
+  ),
+  payroll: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" />
+      <path d="M3.5 9.5h17" />
+      <path d="M7 14.5h4M7 12h1M15.5 14.5h1.5" />
     </>
   ),
   building: (

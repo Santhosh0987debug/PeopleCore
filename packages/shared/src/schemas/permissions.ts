@@ -39,6 +39,15 @@ export const PERMISSION_KEYS = [
   'leave.self_request',
   'payroll.view',
   'payroll.manage',
+  'payroll.process',
+  'payroll.review',
+  'payroll.approve',
+  'payroll.pay',
+  'payroll.reports.view',
+  'payroll.self_view',
+  'salary_structures.manage',
+  'employee_compensation.view',
+  'employee_compensation.manage',
   'reports.view',
 ] as const;
 
@@ -221,7 +230,54 @@ export const PERMISSION_CATALOG = [
   {
     key: 'payroll.manage',
     module: 'payroll',
-    description: 'Run and adjust payroll.',
+    description:
+      'Configure payroll policy, salary structures, compensation, periods, exclusions, and adjustments.',
+  },
+  {
+    key: 'payroll.process',
+    module: 'payroll',
+    description:
+      'Create payroll runs, calculate previews, and process or recalculate draft payroll.',
+  },
+  {
+    key: 'payroll.review',
+    module: 'payroll',
+    description: 'Review processed payroll runs or return them to draft.',
+  },
+  {
+    key: 'payroll.approve',
+    module: 'payroll',
+    description: 'Approve and finalize reviewed payroll runs and issue payslips.',
+  },
+  {
+    key: 'payroll.pay',
+    module: 'payroll',
+    description: 'Record payment status, dates, and references for approved payroll.',
+  },
+  {
+    key: 'payroll.reports.view',
+    module: 'payroll',
+    description: 'View payroll summary, employee, department, and payment reports.',
+  },
+  {
+    key: 'payroll.self_view',
+    module: 'payroll',
+    description: 'View and download your own payslips.',
+  },
+  {
+    key: 'salary_structures.manage',
+    module: 'payroll',
+    description: 'Create, update, and deactivate salary structures and components.',
+  },
+  {
+    key: 'employee_compensation.view',
+    module: 'payroll',
+    description: 'View employee compensation assignments and revision history.',
+  },
+  {
+    key: 'employee_compensation.manage',
+    module: 'payroll',
+    description: 'Assign and revise employee compensation.',
   },
   {
     key: 'reports.view',
@@ -329,6 +385,7 @@ export const DEFAULT_ROLE_DEFINITIONS = [
       'attendance.self_view',
       'leave.self_view',
       'leave.self_request',
+      'payroll.self_view',
     ],
   },
 ] as const satisfies readonly DefaultRoleDefinition[];

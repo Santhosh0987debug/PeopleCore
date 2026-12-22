@@ -83,7 +83,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="flex items-center justify-between gap-4 border-t border-bone-50/10 pt-5 font-mono text-[7px] uppercase tracking-[0.16em] text-bone-400">
-            <span>Phase 6 · Leave management</span>
+            <span>Phase 7 · Payroll management</span>
             <span>Argon2id · HTTP-only session</span>
           </div>
         </div>
@@ -98,7 +98,7 @@ export function AuthShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <span className="font-mono text-[8px] uppercase tracking-[0.16em] text-ink-500">
-            Phase 6 / Leave management
+            Phase 7 / Payroll management
           </span>
         </div>
 

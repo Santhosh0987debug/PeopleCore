@@ -55,6 +55,24 @@ export const primaryNavigation: NavigationItem[] = [
       'leave.self_request',
     ],
   },
+  {
+    label: 'Payroll',
+    to: '/payroll',
+    icon: 'payroll',
+    permissions: [
+      'payroll.view',
+      'payroll.manage',
+      'payroll.process',
+      'payroll.review',
+      'payroll.approve',
+      'payroll.pay',
+      'payroll.reports.view',
+      'payroll.self_view',
+      'salary_structures.manage',
+      'employee_compensation.view',
+      'employee_compensation.manage',
+    ],
+  },
 ];
 
 export const systemNavigation: NavigationItem[] = [

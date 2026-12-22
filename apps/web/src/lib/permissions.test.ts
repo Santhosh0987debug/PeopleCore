@@ -23,7 +23,7 @@ describe('permission helpers', () => {
       'payroll',
       'reports',
     ]);
-    expect(groups.flatMap((group) => group.permissions)).toHaveLength(32);
+    expect(groups.flatMap((group) => group.permissions)).toHaveLength(41);
   });
 
   it('checks whether every requested permission is held', () => {

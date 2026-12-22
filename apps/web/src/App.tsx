@@ -32,6 +32,17 @@ import { LeaveRequestDetailPage } from './pages/leave/leave-request-detail-page'
 import { LeaveTeamPage } from './pages/leave/leave-team-page';
 import { LeaveTypesPage } from './pages/leave/leave-types-page';
 import { MemberDetailPage } from './pages/organization/member-detail-page';
+import { CompensationsPage } from './pages/payroll/compensations-page';
+import { PayrollLayout } from './pages/payroll/payroll-layout';
+import { PayrollOverviewPage } from './pages/payroll/payroll-overview-page';
+import { PayrollPolicyPage } from './pages/payroll/payroll-policy-page';
+import { PayrollReportsPage } from './pages/payroll/payroll-reports-page';
+import { PayrollRunDetailPage } from './pages/payroll/payroll-run-detail-page';
+import { PayrollRunsPage } from './pages/payroll/payroll-runs-page';
+import { PayslipDetailPage } from './pages/payroll/payslip-detail-page';
+import { PayslipsPage } from './pages/payroll/payslips-page';
+import { SalaryStructureFormPage } from './pages/payroll/salary-structure-form-page';
+import { SalaryStructuresPage } from './pages/payroll/salary-structures-page';
 import { MembersPage } from './pages/organization/members-page';
 import { OrganizationLayout } from './pages/organization/organization-layout';
 import { OrganizationOverviewPage } from './pages/organization/organization-overview-page';
@@ -401,6 +412,195 @@ export function App() {
                       element={
                         <PermissionGate permissions={['leave.reports.view', 'leave.manage']}>
                           <LeaveReportsPage />
+                        </PermissionGate>
+                      }
+                    />
+                  </Route>
+
+                  <Route path="payroll" element={<PayrollLayout />}>
+                    <Route
+                      index
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.view',
+                            'payroll.manage',
+                            'payroll.process',
+                            'payroll.review',
+                            'payroll.approve',
+                            'payroll.pay',
+                            'payroll.reports.view',
+                            'payroll.self_view',
+                            'salary_structures.manage',
+                            'employee_compensation.view',
+                            'employee_compensation.manage',
+                          ]}
+                        >
+                          <PayrollOverviewPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="salary-structures"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'salary_structures.manage',
+                            'payroll.view',
+                            'payroll.manage',
+                            'employee_compensation.view',
+                            'employee_compensation.manage',
+                          ]}
+                        >
+                          <SalaryStructuresPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="salary-structures/new"
+                      element={
+                        <PermissionGate permission="salary_structures.manage">
+                          <SalaryStructureFormPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="salary-structures/:structureId"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'salary_structures.manage',
+                            'payroll.view',
+                            'payroll.manage',
+                            'employee_compensation.view',
+                            'employee_compensation.manage',
+                          ]}
+                        >
+                          <SalaryStructureFormPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="compensations"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'employee_compensation.view',
+                            'employee_compensation.manage',
+                            'payroll.manage',
+                          ]}
+                        >
+                          <CompensationsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="runs"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.view',
+                            'payroll.manage',
+                            'payroll.process',
+                            'payroll.review',
+                            'payroll.approve',
+                            'payroll.pay',
+                          ]}
+                        >
+                          <PayrollRunsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="runs/:runId"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.view',
+                            'payroll.manage',
+                            'payroll.process',
+                            'payroll.review',
+                            'payroll.approve',
+                            'payroll.pay',
+                          ]}
+                        >
+                          <PayrollRunDetailPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="payslips"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.view',
+                            'payroll.manage',
+                            'payroll.process',
+                            'payroll.review',
+                            'payroll.approve',
+                            'payroll.pay',
+                          ]}
+                        >
+                          <PayslipsPage scope="admin" />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="payslips/:payslipId"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.view',
+                            'payroll.manage',
+                            'payroll.process',
+                            'payroll.review',
+                            'payroll.approve',
+                            'payroll.pay',
+                          ]}
+                        >
+                          <PayslipDetailPage scope="admin" />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="me/payslips"
+                      element={
+                        <PermissionGate permission="payroll.self_view">
+                          <PayslipsPage scope="self" />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="me/payslips/:payslipId"
+                      element={
+                        <PermissionGate permission="payroll.self_view">
+                          <PayslipDetailPage scope="self" />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="reports"
+                      element={
+                        <PermissionGate permissions={['payroll.reports.view', 'payroll.manage']}>
+                          <PayrollReportsPage />
+                        </PermissionGate>
+                      }
+                    />
+                    <Route
+                      path="policy"
+                      element={
+                        <PermissionGate
+                          permissions={[
+                            'payroll.manage',
+                            'payroll.view',
+                            'payroll.process',
+                            'salary_structures.manage',
+                            'employee_compensation.view',
+                            'employee_compensation.manage',
+                            'payroll.reports.view',
+                          ]}
+                        >
+                          <PayrollPolicyPage />
                         </PermissionGate>
                       }
                     />

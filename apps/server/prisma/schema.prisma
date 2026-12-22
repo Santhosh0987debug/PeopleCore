@@ -1,7 +1,9 @@
 // PeopleCore data foundation.
 // Phase 3 adds organization-scoped RBAC, active organization context, and an
 // append-only audit log. Phase 4 adds the employee directory, departments,
-// job titles, and employee lifecycle records.
+// job titles, and employee lifecycle records. Phase 7 adds payroll
+// configuration, compensation history, periods, runs, immutable snapshots,
+// adjustments, payments, and payslips.
 
 generator client {
   provider            = "prisma-client"
@@ -111,6 +113,84 @@ enum HalfDayPeriod {
   @@map("half_day_period")
 }
 
+enum PayrollComponentType {
+  EARNING
+  DEDUCTION
+
+  @@map("payroll_component_type")
+}
+
+enum PayrollCalculationType {
+  FIXED
+  PERCENTAGE
+
+  @@map("payroll_calculation_type")
+}
+
+enum PayrollPercentageBase {
+  BASIC
+  GROSS_EARNINGS
+
+  @@map("payroll_percentage_base")
+}
+
+enum PayrollRoundingMode {
+  HALF_UP
+  HALF_EVEN
+  FLOOR
+  CEIL
+
+  @@map("payroll_rounding_mode")
+}
+
+enum PayrollFrequency {
+  MONTHLY
+  BIWEEKLY
+  WEEKLY
+
+  @@map("payroll_frequency")
+}
+
+enum PayrollPayBasis {
+  CALENDAR_DAYS
+  FIXED_30_DAYS
+
+  @@map("payroll_pay_basis")
+}
+
+enum PayrollRunStatus {
+  DRAFT
+  PROCESSING
+  REVIEWED
+  APPROVED
+  PAID
+  CANCELLED
+
+  @@map("payroll_run_status")
+}
+
+enum PayrollPaymentStatus {
+  PENDING
+  PAID
+  FAILED
+
+  @@map("payroll_payment_status")
+}
+
+enum PayrollAdjustmentType {
+  EARNING
+  DEDUCTION
+
+  @@map("payroll_adjustment_type")
+}
+
+enum PayrollAdjustmentStatus {
+  ACTIVE
+  REVERSED
+
+  @@map("payroll_adjustment_status")
+}
+
 /// The tenant boundary. Organization-owned data is scoped by organizationId.
 model Organization {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -141,6 +221,16 @@ model Organization {
   leaveBalances            LeaveBalance[]
   leaveBalanceTransactions LeaveBalanceTransaction[]
   leaveRequests            LeaveRequest[]
+  payrollPolicy            PayrollPolicy?
+  salaryStructures         SalaryStructure[]
+  salaryStructureComponents SalaryStructureComponent[]
+  compensations            EmployeeCompensation[]
+  payrollPeriods           PayrollPeriod[]
+  payrollRuns              PayrollRun[]
+  payrollRunExclusions     PayrollRunExclusion[]
+  payrollRunEmployees      PayrollRunEmployee[]
+  payrollAdjustments       PayrollAdjustment[]
+  payslips                 Payslip[]
 
   @@map("organizations")
 }
@@ -170,6 +260,18 @@ model User {
   cancellationRequestedLeaveRequests LeaveRequest[]            @relation("LeaveCancellationRequestedBy")
   cancellationReviewedLeaveRequests  LeaveRequest[]            @relation("LeaveCancellationReviewer")
   leaveBalanceTransactions           LeaveBalanceTransaction[]
+  createdSalaryStructures            SalaryStructure[]          @relation("SalaryStructureCreatedBy")
+  updatedSalaryStructures            SalaryStructure[]          @relation("SalaryStructureUpdatedBy")
+  createdCompensations               EmployeeCompensation[]     @relation("CompensationCreatedBy")
+  createdPayrollPeriods              PayrollPeriod[]            @relation("PayrollPeriodCreatedBy")
+  createdPayrollRuns                 PayrollRun[]               @relation("PayrollRunCreatedBy")
+  processedPayrollRuns               PayrollRun[]               @relation("PayrollRunProcessedBy")
+  reviewedPayrollRuns                PayrollRun[]               @relation("PayrollRunReviewedBy")
+  approvedPayrollRuns                PayrollRun[]               @relation("PayrollRunApprovedBy")
+  cancelledPayrollRuns               PayrollRun[]               @relation("PayrollRunCancelledBy")
+  createdPayrollExclusions           PayrollRunExclusion[]      @relation("PayrollExclusionCreatedBy")
+  createdPayrollAdjustments          PayrollAdjustment[]        @relation("PayrollAdjustmentCreatedBy")
+  issuedPayslips                     Payslip[]                  @relation("PayslipIssuedBy")
 
   @@map("users")
 }
@@ -388,6 +490,11 @@ model Employee {
   leaveBalances            LeaveBalance[]
   leaveBalanceTransactions LeaveBalanceTransaction[]
   leaveRequests            LeaveRequest[]
+  compensations            EmployeeCompensation[]
+  payrollRunExclusions     PayrollRunExclusion[]
+  payrollRunEmployees      PayrollRunEmployee[]
+  payrollAdjustments       PayrollAdjustment[]
+  payslips                 Payslip[]
 
   @@unique([organizationId, employeeNumber])
   @@unique([organizationId, workEmail])
@@ -769,4 +876,308 @@ model LeaveRequest {
   @@index([leavePolicyId])
   @@index([reviewedById])
   @@map("leave_requests")
+}
+
+/// One organization-level payroll policy. Created lazily with documented
+/// defaults. Statutory rates and thresholds are never hardcoded; organizations
+/// configure earnings and deduction components explicitly.
+model PayrollPolicy {
+  organizationId               String             @id @db.Uuid
+  currency                     String             @default("INR") @db.VarChar(3)
+  currencyPrecision            Int                @default(2)
+  roundingMode                 PayrollRoundingMode @default(HALF_UP)
+  frequency                    PayrollFrequency   @default(MONTHLY)
+  payBasis                     PayrollPayBasis    @default(CALENDAR_DAYS)
+  fixedMonthDays               Int                @default(30)
+  absenceDeductionEnabled      Boolean            @default(true)
+  lateDeductionEnabled         Boolean            @default(false)
+  lateGraceMinutes             Int                @default(10)
+  lateOccurrencesPerDay        Int                @default(3)
+  unpaidLeaveDeductionEnabled Boolean            @default(true)
+  createdAt                    DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt                    DateTime           @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("payroll_policies")
+}
+
+/// Reusable salary structure with effective dates and ordered components.
+/// Structures are deactivated, not deleted, when referenced by compensation.
+model SalaryStructure {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String    @db.Uuid
+  name           String    @db.VarChar(120)
+  code           String    @db.VarChar(24)
+  description    String?   @db.VarChar(500)
+  effectiveFrom  DateTime  @db.Date
+  effectiveTo    DateTime? @db.Date
+  isActive       Boolean   @default(true)
+  createdById    String?   @db.Uuid
+  updatedById    String?   @db.Uuid
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization Organization              @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?                     @relation("SalaryStructureCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy    User?                     @relation("SalaryStructureUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  components   SalaryStructureComponent[]
+  compensations EmployeeCompensation[]
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, name])
+  @@index([organizationId, isActive])
+  @@map("salary_structures")
+}
+
+/// Ordered earning or deduction component. Basic salary is the single earning
+/// marked `isBasic`; its employee-level value comes from compensation.
+model SalaryStructureComponent {
+  id                         String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId             String                   @db.Uuid
+  structureId                String                   @db.Uuid
+  name                       String                   @db.VarChar(120)
+  code                       String                   @db.VarChar(24)
+  type                       PayrollComponentType
+  calculationType            PayrollCalculationType   @default(FIXED)
+  amount                     Decimal                  @default(0) @db.Decimal(14, 4)
+  percentage                 Decimal                  @default(0) @db.Decimal(9, 4)
+  percentageBase             PayrollPercentageBase?
+  isBasic                    Boolean                  @default(false)
+  prorationEligible          Boolean                  @default(true)
+  appliesToEmploymentTypes   EmploymentType[]         @default([FULL_TIME, PART_TIME, CONTRACT, INTERN])
+  sequence                   Int                      @default(0)
+  isActive                   Boolean                  @default(true)
+  notes                      String?                  @db.VarChar(500)
+  createdAt                  DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt                  DateTime                 @updatedAt @db.Timestamptz(3)
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  structure    SalaryStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+
+  @@unique([structureId, code])
+  @@index([organizationId, structureId, sequence])
+  @@map("salary_structure_components")
+}
+
+/// Effective-dated employee compensation revision. Overlaps are rejected
+/// transactionally; historical final payroll stores independent snapshots.
+model EmployeeCompensation {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String    @db.Uuid
+  employeeId        String    @db.Uuid
+  salaryStructureId String    @db.Uuid
+  monthlySalary     Decimal   @db.Decimal(14, 4)
+  currency          String    @db.VarChar(3)
+  effectiveFrom     DateTime  @db.Date
+  effectiveTo       DateTime? @db.Date
+  revisionNumber    Int
+  changeReason      String?   @db.VarChar(500)
+  notes             String?   @db.VarChar(1000)
+  createdById       String?   @db.Uuid
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @db.Timestamptz(3)
+
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  employee        Employee        @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  salaryStructure SalaryStructure @relation(fields: [salaryStructureId], references: [id], onDelete: Restrict)
+  createdBy       User?           @relation("CompensationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, employeeId, effectiveFrom])
+  @@index([organizationId, employeeId, effectiveFrom])
+  @@index([salaryStructureId])
+  @@map("employee_compensations")
+}
+
+/// Payroll period. A period may have one active (non-cancelled) run; the
+/// runner enforces this with a partial unique index and an organization lock.
+model PayrollPeriod {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String          @db.Uuid
+  name           String          @db.VarChar(120)
+  startDate      DateTime        @db.Date
+  endDate        DateTime        @db.Date
+  payDate        DateTime        @db.Date
+  frequency      PayrollFrequency @default(MONTHLY)
+  notes          String?         @db.VarChar(1000)
+  createdById    String?         @db.Uuid
+  createdAt      DateTime        @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("PayrollPeriodCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  runs         PayrollRun[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, startDate, endDate])
+  @@index([organizationId, startDate])
+  @@map("payroll_periods")
+}
+
+/// One payroll run for a period. Calculation snapshots become immutable at
+/// approval; later corrections use PayrollAdjustment and audit records.
+model PayrollRun {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId     String           @db.Uuid
+  periodId           String           @db.Uuid
+  runNumber          Int
+  status             PayrollRunStatus @default(DRAFT)
+  currency           String           @db.VarChar(3)
+  currencyPrecision  Int
+  roundingMode       PayrollRoundingMode
+  policySnapshot     Json?            @db.JsonB
+  periodSnapshot     Json?            @db.JsonB
+  totalGross         Decimal          @default(0) @db.Decimal(16, 4)
+  totalDeductions    Decimal          @default(0) @db.Decimal(16, 4)
+  totalNet           Decimal          @default(0) @db.Decimal(16, 4)
+  employeeCount      Int              @default(0)
+  calculationVersion Int              @default(0)
+  createdById        String?          @db.Uuid
+  processedById      String?          @db.Uuid
+  processedAt        DateTime?        @db.Timestamptz(3)
+  reviewedById       String?          @db.Uuid
+  reviewedAt         DateTime?        @db.Timestamptz(3)
+  reviewedNote       String?          @db.VarChar(1000)
+  approvedById       String?          @db.Uuid
+  approvedAt         DateTime?        @db.Timestamptz(3)
+  approvalNote       String?          @db.VarChar(1000)
+  rejectionReason    String?          @db.VarChar(1000)
+  cancelledById      String?          @db.Uuid
+  cancelledAt        DateTime?        @db.Timestamptz(3)
+  cancellationReason String?          @db.VarChar(1000)
+  createdAt          DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @db.Timestamptz(3)
+
+  organization Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  period       PayrollPeriod         @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  createdBy    User?                 @relation("PayrollRunCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  processedBy  User?                 @relation("PayrollRunProcessedBy", fields: [processedById], references: [id], onDelete: SetNull)
+  reviewedBy   User?                 @relation("PayrollRunReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull)
+  approvedBy   User?                 @relation("PayrollRunApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  cancelledBy  User?                 @relation("PayrollRunCancelledBy", fields: [cancelledById], references: [id], onDelete: SetNull)
+  employees    PayrollRunEmployee[]
+  exclusions   PayrollRunExclusion[]
+  adjustments  PayrollAdjustment[]
+  payslips     Payslip[]
+
+  @@unique([periodId, runNumber])
+  @@index([organizationId, status])
+  @@index([organizationId, periodId])
+  @@map("payroll_runs")
+}
+
+/// Explicit exclusion of an employee from a draft run with a reason.
+model PayrollRunExclusion {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  runId          String   @db.Uuid
+  employeeId     String   @db.Uuid
+  reason         String   @db.VarChar(500)
+  createdById    String?  @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  createdBy    User?        @relation("PayrollExclusionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([runId, employeeId])
+  @@index([organizationId, runId])
+  @@map("payroll_run_exclusions")
+}
+
+/// Calculated payroll line for one employee. `calculation` is an immutable
+/// snapshot of salary, attendance, leave, policy, and component math at
+/// calculation time; adjustments are appended separately.
+model PayrollRunEmployee {
+  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId    String              @db.Uuid
+  runId             String              @db.Uuid
+  employeeId        String              @db.Uuid
+  calculation       Json                @db.JsonB
+  payableDays       Decimal             @db.Decimal(8, 2)
+  denominatorDays   Decimal             @db.Decimal(8, 2)
+  grossEarnings     Decimal             @db.Decimal(16, 4)
+  totalDeductions   Decimal             @db.Decimal(16, 4)
+  netPay            Decimal             @db.Decimal(16, 4)
+  adjustmentsNet    Decimal             @default(0) @db.Decimal(16, 4)
+  paymentStatus     PayrollPaymentStatus @default(PENDING)
+  paymentDate       DateTime?           @db.Date
+  paymentReference  String?             @db.VarChar(120)
+  paymentNotes      String?             @db.VarChar(500)
+  createdAt         DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @db.Timestamptz(3)
+
+  organization Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun          @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employee     Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  adjustments  PayrollAdjustment[]
+  payslip      Payslip?
+
+  @@unique([runId, employeeId])
+  @@index([organizationId, employeeId])
+  @@map("payroll_run_employees")
+}
+
+/// Post-finalization correction. Adjustments are append-only; reversing an
+/// adjustment creates an offsetting counter-entry and marks the original.
+model PayrollAdjustment {
+  id                       String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId           String                  @db.Uuid
+  runId                    String                  @db.Uuid
+  runEmployeeId            String                  @db.Uuid
+  employeeId               String                  @db.Uuid
+  type                     PayrollAdjustmentType
+  amount                   Decimal                 @db.Decimal(14, 4)
+  reason                   String                  @db.VarChar(1000)
+  status                   PayrollAdjustmentStatus @default(ACTIVE)
+  reversalOfAdjustmentId   String?                 @unique @db.Uuid
+  createdById              String?                 @db.Uuid
+  createdAt                DateTime                @default(now()) @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  runEmployee  PayrollRunEmployee @relation(fields: [runEmployeeId], references: [id], onDelete: Restrict)
+  employee     Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  createdBy    User?             @relation("PayrollAdjustmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  reversalOf   PayrollAdjustment? @relation("PayrollAdjustmentReversal", fields: [reversalOfAdjustmentId], references: [id], onDelete: Restrict)
+  reversedBy   PayrollAdjustment? @relation("PayrollAdjustmentReversal")
+
+  @@index([organizationId, runId, employeeId])
+  @@index([runEmployeeId])
+  @@map("payroll_adjustments")
+}
+
+/// Immutable payslip issued at run approval. The JSON snapshot preserves the
+/// full earnings/deductions breakdown even if later records change.
+model Payslip {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  organizationId String   @db.Uuid
+  runId          String   @db.Uuid
+  runEmployeeId  String   @unique @db.Uuid
+  employeeId     String   @db.Uuid
+  payslipNumber  String   @db.VarChar(48)
+  periodStart    DateTime @db.Date
+  periodEnd      DateTime @db.Date
+  payDate        DateTime @db.Date
+  currency       String   @db.VarChar(3)
+  precision      Int
+  grossEarnings  Decimal  @db.Decimal(16, 4)
+  totalDeductions Decimal @db.Decimal(16, 4)
+  netPay         Decimal  @db.Decimal(16, 4)
+  snapshot       Json     @db.JsonB
+  issuedById     String?  @db.Uuid
+  issuedAt       DateTime @default(now()) @db.Timestamptz(3)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  run          PayrollRun         @relation(fields: [runId], references: [id], onDelete: Restrict)
+  runEmployee  PayrollRunEmployee @relation(fields: [runEmployeeId], references: [id], onDelete: Restrict)
+  employee     Employee           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  issuedBy     User?              @relation("PayslipIssuedBy", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, payslipNumber])
+  @@index([organizationId, employeeId, periodStart])
+  @@index([organizationId, runId])
+  @@map("payslips")
 }

@@ -142,11 +142,11 @@ export function OverviewPage() {
       <PageHeader
         eyebrow="Workspace overview"
         title="People operations, with clarity."
-        description="A considered foundation for the systems that hold an organization together. Phase 6 adds leave types, policies, assignments, balance ledgers, calculated requests, approvals, cancellations, and reports."
+        description="A considered foundation for the systems that hold an organization together. Phase 7 adds payroll policy, salary structures, employee compensation, periods and runs, calculation, approvals, payslips, adjustments, and reports."
         actions={
           <Badge tone="sage">
             <StatusDot tone="up" />
-            Phase 6 · Leave management
+            Phase 7 · Payroll management
           </Badge>
         }
       />

@@ -49,6 +49,15 @@ describe('permission catalog', () => {
         'leave.self_request',
         'payroll.view',
         'payroll.manage',
+        'payroll.process',
+        'payroll.review',
+        'payroll.approve',
+        'payroll.pay',
+        'payroll.reports.view',
+        'payroll.self_view',
+        'salary_structures.manage',
+        'employee_compensation.view',
+        'employee_compensation.manage',
         'reports.view',
       ]),
     );
@@ -72,12 +81,15 @@ describe('permission catalog', () => {
     expect(byKey.hr_manager?.permissions).toContain('employees.create');
     expect(byKey.hr_manager?.permissions).toContain('leave.requests.approve');
     expect(byKey.hr_manager?.permissions).not.toContain('payroll.view');
+    expect(byKey.hr_manager?.permissions).not.toContain('salary_structures.manage');
+    expect(byKey.admin?.permissions).not.toContain('payroll.approve');
     expect(byKey.employee?.permissions).toEqual([
       'organization.view',
       'attendance.self_check_in',
       'attendance.self_view',
       'leave.self_view',
       'leave.self_request',
+      'payroll.self_view',
     ]);
   });
 
